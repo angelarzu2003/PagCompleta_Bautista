@@ -51,7 +51,6 @@ export type PermissionAction =
   | 'assign_reviewers'
   | 'validate_product'
   | 'approve_closure'
-  | 'vote_committee'
   | 'manage_corpus'
   | 'view_audit_log'
   | 'edit_parameters';
@@ -62,7 +61,6 @@ export function hasPermission(
 ): boolean {
   const permissions: Record<SystemRoleCode, string[]> = {
     researcher: ['create_project', 'submit_project', 'submit_deliverable'],
-    student_researcher: ['submit_deliverable'],
     research_coordinator: [
       'assign_reviewers',
       'validate_product',
@@ -70,7 +68,7 @@ export function hasPermission(
       'manage_corpus',
       'view_all_projects',
     ],
-    committee_member: ['evaluate_project', 'vote_committee'],
+    committee_member: ['evaluate_project'],
     department_coordinator: ['view_dept_reports'],
     university_authority: ['view_aggregate_dashboards'],
     administrator: ['view_audit_log', 'edit_parameters', 'manage_users', 'manage_catalogs'],

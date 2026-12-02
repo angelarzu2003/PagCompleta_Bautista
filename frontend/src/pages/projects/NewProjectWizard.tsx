@@ -6,7 +6,7 @@ import { Modal } from '../../components/ui/Modal';
 import { api, Catalogs } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { SpecificObjective, AIPreCheckResult, Project } from '../../types/domain';
-import { countWords, formatCurrencyPEN } from '../../utils/formatters';
+import { countWords, formatCurrencyMXN } from '../../utils/formatters';
 import {
   AlertTriangle,
   Sparkles,
@@ -67,7 +67,7 @@ export const NewProjectWizard: React.FC = () => {
   })();
   const [startDate, setStartDate] = useState(nextMonth);
   const [endDate, setEndDate] = useState(plusOneYear);
-  const [requestedFunding, setRequestedFunding] = useState(100000);
+  const [requestedFunding, setRequestedFunding] = useState(500000);
 
   // Declaraciones éticas (desmarcadas por defecto)
   const [declEthics, setDeclEthics] = useState(false);
@@ -459,7 +459,7 @@ export const NewProjectWizard: React.FC = () => {
             </div>
 
             <div className="space-y-3">
-              <h3 className="text-xs font-bold text-slate-700">Miembros Co-investigadores y Estudiantes:</h3>
+              <h3 className="text-xs font-bold text-slate-700">Coinvestigadores:</h3>
               <div className="p-4 border border-dashed border-slate-300 rounded-xl text-[11px] text-slate-500 leading-relaxed">
                 La incorporación de co-investigadores y estudiantes se gestiona con la Coordinación de Investigación una vez
                 registrada la propuesta (FR-011). El Investigador Principal es único e intransferible (BR-001).
@@ -629,7 +629,7 @@ export const NewProjectWizard: React.FC = () => {
 
             <div className="space-y-2">
               <label htmlFor="input-funding" className="text-xs font-semibold text-primary block">
-                Monto Total Adjudicado Solicitado (PEN) *
+                Monto Total Adjudicado Solicitado (MXN) *
               </label>
               <input
                 id="input-funding"
@@ -658,19 +658,19 @@ export const NewProjectWizard: React.FC = () => {
                 <div className="p-3 bg-surface-sunken rounded-xl border border-slate-200">
                   <span className="text-[11px] text-slate-500 font-semibold block">Fase I (40%)</span>
                   <span className="font-mono font-bold text-xs text-primary tabular-nums">
-                    {formatCurrencyPEN(requestedFunding * 0.4)}
+                    {formatCurrencyMXN(requestedFunding * 0.4)}
                   </span>
                 </div>
                 <div className="p-3 bg-surface-sunken rounded-xl border border-slate-200">
                   <span className="text-[11px] text-slate-500 font-semibold block">Fase II (40%)</span>
                   <span className="font-mono font-bold text-xs text-primary tabular-nums">
-                    {formatCurrencyPEN(requestedFunding * 0.4)}
+                    {formatCurrencyMXN(requestedFunding * 0.4)}
                   </span>
                 </div>
                 <div className="p-3 bg-surface-sunken rounded-xl border border-slate-200">
                   <span className="text-[11px] text-slate-500 font-semibold block">Fase III (20%)</span>
                   <span className="font-mono font-bold text-xs text-primary tabular-nums">
-                    {formatCurrencyPEN(requestedFunding * 0.2)}
+                    {formatCurrencyMXN(requestedFunding * 0.2)}
                   </span>
                 </div>
               </div>
@@ -763,7 +763,7 @@ export const NewProjectWizard: React.FC = () => {
                   className="mt-0.5 h-4 w-4 rounded border-slate-300 text-secondary focus:ring-secondary"
                 />
                 <span className="text-xs text-primary font-medium leading-relaxed">
-                  Acepto que una vez enviada, la propuesta pasará a estado de solo lectura durante el periodo de evaluación colegiada (UC-004).
+                  Acepto que una vez enviada, la propuesta pasará a estado de solo lectura durante el periodo de evaluación (UC-004).
                 </span>
               </label>
             </div>
@@ -825,7 +825,7 @@ export const NewProjectWizard: React.FC = () => {
         isOpen={isSubmitModalOpen}
         onClose={() => setIsSubmitModalOpen(false)}
         title="Confirmar Envío de Propuesta a Revisión"
-        description="Paso a modo de solo lectura para evaluación colegiada"
+        description="Paso a modo de solo lectura para evaluación"
         footer={
           <div className="flex items-center gap-3">
             <Button

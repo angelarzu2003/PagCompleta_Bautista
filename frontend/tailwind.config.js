@@ -47,6 +47,18 @@ export default {
         sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
       },
+      keyframes: {
+        'flow-dash': { to: { strokeDashoffset: '-20' } },
+        'flow-in': { from: { opacity: '0', transform: 'translateY(-6px)' }, to: { opacity: '1', transform: 'translateY(0)' } },
+        'soft-pulse': { '0%, 100%': { opacity: '1' }, '50%': { opacity: '0.45' } },
+        'live-flash': { '0%': { boxShadow: '0 0 0 0 rgba(0, 81, 213, 0.45)' }, '100%': { boxShadow: '0 0 0 14px rgba(0, 81, 213, 0)' } },
+      },
+      animation: {
+        'flow-dash': 'flow-dash 0.8s linear infinite',
+        'flow-in': 'flow-in 0.35s ease-out',
+        'soft-pulse': 'soft-pulse 1.8s ease-in-out infinite',
+        'live-flash': 'live-flash 1.2s ease-out 2',
+      },
       borderRadius: {
         'component': '8px',
         'card': '12px',

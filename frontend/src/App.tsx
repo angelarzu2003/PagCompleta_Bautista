@@ -13,11 +13,10 @@ import { ProjectDocumentsView } from './pages/documents/ProjectDocumentsView';
 import { ReportsDashboardView } from './pages/reports/ReportsDashboardView';
 import { NormativeAssistantView } from './pages/normative/NormativeAssistantView';
 import { AdminPanelView } from './pages/admin/AdminPanelView';
-import { PublicVerificationView } from './pages/public/PublicVerificationView';
-import { ResolutionView } from './pages/public/ResolutionView';
 import { ScientificProductsView } from './pages/products/ScientificProductsView';
 import { ObservationSubsanationView } from './pages/projects/ObservationSubsanationView';
-import { CollegiateDictamenView } from './pages/review/CollegiateDictamenView';
+import { LiveFlowView } from './pages/projects/LiveFlowView';
+import { ProjectsProgressView } from './pages/projects/ProjectsProgressView';
 
 function RouterContent() {
   const [currentRoute, setCurrentRoute] = useState<string>(
@@ -35,10 +34,9 @@ function RouterContent() {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
-  const isPublicRoute = currentRoute.startsWith('#/verificar') || currentRoute.startsWith('#/resolucion');
 
   // 0. Mientras se consulta si existe una sesión previa (cookie HttpOnly)
-  if (isRestoring && !isPublicRoute) {
+  if (isRestoring) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-bg-base text-sm text-slate-500">
         Verificando sesión institucional…
@@ -46,30 +44,12 @@ function RouterContent() {
     );
   }
 
-  // 1. Ruta de Ingreso / Login SSO
-  if ((currentRoute === '#/ingresar' && !isAuthenticated) || (!isAuthenticated && !isPublicRoute)) {
+  // 1. Ingreso: todas las rutas requieren sesión
+  if (!isAuthenticated) {
     return <LoginSSOView />;
   }
 
-  // 2. Ruta Pública de Verificación QR / CVD (accesible sin login NFR-009)
-  if (currentRoute.startsWith('#/verificar')) {
-    return (
-      <div className="min-h-screen bg-bg-base py-8 px-4">
-        <PublicVerificationView />
-      </div>
-    );
-  }
-
-  // 3. Resolución Rectoral Pública
-  if (currentRoute.startsWith('#/resolucion')) {
-    return (
-      <div className="min-h-screen bg-bg-base py-8 px-4">
-        <ResolutionView />
-      </div>
-    );
-  }
-
-  // 4. Rutas Autenticadas dentro del <AppShell>
+  // 2. Rutas autenticadas dentro del <AppShell>
   return (
     <AppShell>
       {(() => {
@@ -85,7 +65,7 @@ function RouterContent() {
         }
         if (currentRoute === '#/productos') {
           return (
-            <ProtectedRoute allowedRoles={['researcher', 'research_coordinator', 'university_authority']}>
+            <ProtectedRoute allowedRoles={['researcher', 'research_coordinator']}>
               <ScientificProductsView />
             </ProtectedRoute>
           );
@@ -97,23 +77,16 @@ function RouterContent() {
             </ProtectedRoute>
           );
         }
-        if (currentRoute === '#/dictamen-colegiado') {
-          return (
-            <ProtectedRoute allowedRoles={['committee_member', 'research_coordinator']}>
-              <CollegiateDictamenView />
-            </ProtectedRoute>
-          );
-        }
         if (currentRoute.includes('/documentos')) {
           return (
-            <ProtectedRoute allowedRoles={['researcher', 'student_researcher', 'research_coordinator', 'department_coordinator']}>
+            <ProtectedRoute allowedRoles={['researcher', 'research_coordinator', 'department_coordinator']}>
               <ProjectDocumentsView />
             </ProtectedRoute>
           );
         }
         if (currentRoute.startsWith('#/proyectos/')) {
           return (
-            <ProtectedRoute allowedRoles={['researcher', 'student_researcher', 'research_coordinator', 'committee_member', 'department_coordinator']}>
+            <ProtectedRoute allowedRoles={['researcher', 'research_coordinator', 'committee_member', 'department_coordinator']}>
               <ProjectDetailView />
             </ProtectedRoute>
           );
@@ -131,6 +104,12 @@ function RouterContent() {
               <ReportsDashboardView />
             </ProtectedRoute>
           );
+        }
+        if (currentRoute === '#/avance') {
+          return <ProjectsProgressView />;
+        }
+        if (currentRoute.startsWith('#/flujo')) {
+          return <LiveFlowView />;
         }
         if (currentRoute === '#/normativa') {
           return <NormativeAssistantView />;

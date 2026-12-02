@@ -31,6 +31,7 @@ import {
   ObservationSubsanationItem,
   ReviewAssignment,
   ProjectClosureChecklist,
+  LiveProjectEvent,
   RubricCriterionScore,
   EvaluationDecisionType,
   ProjectStatus,
@@ -92,29 +93,11 @@ export interface ReviewAssignmentWithProject extends ReviewAssignment {
   ai_summary: { summary_text: string; word_count: number } | null;
 }
 
-export interface CommitteeVote {
+export interface MemberCandidate {
   id: string;
-  name: string;
-  role: string;
-  vote: 'favor' | 'contra' | 'abstencion' | null;
-  signatureHash: string | null;
-  votedAt: string | null;
-  is_current_user: boolean;
-}
-
-export interface CommitteeSession {
-  id: string;
-  project_id: string;
-  project_code: string;
-  anonymous_code: string;
-  project_title: string;
-  session_number: string;
-  required_quorum: number;
-  resolution_number: string | null;
-  resolution_issued_at: string | null;
-  resolution_hash: string | null;
-  observations: ObservationSubsanationItem[];
-  votes: CommitteeVote[];
+  full_name: string;
+  department_id: string;
+  roles: string[];
 }
 
 export interface ReportSummary {
@@ -134,26 +117,6 @@ export interface ReportSummary {
   projects: Project[];
   products: ResearchProduct[];
   overdue: { project_id: string; project_code: string; project_title: string; activity: string; code: string; name: string; due_date: string; responsible: string }[];
-}
-
-export interface PublicVerification {
-  cvd_code: string;
-  anonymous_code: string;
-  evaluation_score: number | null;
-  valid: boolean;
-  project_code: string;
-  project_title: string;
-  department_name: string;
-  pi_full_name: string;
-  pi_masked_national_id: string;
-  resolution_number: string | null;
-  approved_at: string | null;
-  status: ProjectStatus;
-  start_date: string;
-  end_date: string;
-  requested_funding: number;
-  budget_breakdown: { phase_number: number; name: string; percentage: number; amount_pen: number }[];
-  document_hash: string;
 }
 
 export interface AuditChainStatus {
@@ -211,6 +174,7 @@ async function request<T>(method: string, path: string, body?: Body, headers: Re
 const get = <T>(path: string) => request<T>('GET', path);
 const post = <T>(path: string, body?: Body) => request<T>('POST', path, body ?? {});
 const patch = <T>(path: string, body?: Body, headers?: Record<string, string>) => request<T>('PATCH', path, body ?? {}, headers);
+const del = <T>(path: string) => request<T>('DELETE', path);
 const qs = (params: Record<string, string | number | undefined>) => {
   const s = new URLSearchParams();
   Object.entries(params).forEach(([k, v]) => v !== undefined && v !== '' && s.set(k, String(v)));
@@ -312,6 +276,19 @@ export const api = {
   async getProjectById(id: string): Promise<Project> {
     return get(`/projects/${encodeURIComponent(id)}`);
   },
+  /** Últimos eventos del proyecto para el flujo en vivo (sin nombres ni metadatos). */
+  async getProjectTimeline(id: string): Promise<LiveProjectEvent[]> {
+    const r = await get<{ data: LiveProjectEvent[] }>(`/projects/${encodeURIComponent(id)}/timeline`);
+    return r.data;
+  },
+  /** URL del canal SSE del proyecto (EventSource envía la cookie de sesión). */
+  /** Canal en vivo de todos los proyectos que el usuario puede ver. */
+  globalLiveUrl(): string {
+    return `${BASE_URL}/live`;
+  },
+  liveUrl(id: string): string {
+    return `${BASE_URL}/projects/${encodeURIComponent(id)}/live`;
+  },
   async createProject(data: Record<string, unknown>): Promise<Project> {
     return post("/projects", data);
   },
@@ -331,6 +308,18 @@ export const api = {
   // ==========================================================================
   // ACTIVIDADES Y ENTREGABLES
   // ==========================================================================
+  async getMemberCandidates(projectId: string): Promise<MemberCandidate[]> {
+    return get(`/projects/${encodeURIComponent(projectId)}/member-candidates`);
+  },
+  async addMember(projectId: string, user_id: string, project_role: 'co_investigator' | 'collaborator'): Promise<Project> {
+    return post(`/projects/${encodeURIComponent(projectId)}/members`, { user_id, project_role });
+  },
+  async removeMember(projectId: string, userId: string): Promise<Project> {
+    return del(`/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(userId)}`);
+  },
+  async createActivity(projectId: string, data: { name: string; description?: string; responsible_user_id: string; start_date: string; due_date: string; weight: number; deliverables: { name: string; due_date?: string }[] }): Promise<Activity> {
+    return post(`/projects/${encodeURIComponent(projectId)}/activities`, data);
+  },
   async getActivities(projectId: string): Promise<Activity[]> {
     return get(`/projects/${encodeURIComponent(projectId)}/activities`);
   },
@@ -378,7 +367,7 @@ export const api = {
   },
 
   // ==========================================================================
-  // OBSERVACIONES, EVALUACIÓN Y DICTAMEN COLEGIADO
+  // OBSERVACIONES Y EVALUACIÓN POR PARES
   // ==========================================================================
   async getObservationProjects(): Promise<Project[]> {
     return get('/observations/pending-projects');
@@ -403,15 +392,6 @@ export const api = {
   },
   async declareConflict(assignmentId: string, reason: string): Promise<ReviewAssignment> {
     return post(`/reviews/assignments/${encodeURIComponent(assignmentId)}/conflict`, { reason });
-  },
-  async getCommitteeSessions(): Promise<CommitteeSession[]> {
-    return get('/committee/sessions');
-  },
-  async castCommitteeVote(sessionId: string, vote: 'favor' | 'contra' | 'abstencion'): Promise<CommitteeSession> {
-    return post(`/committee/sessions/${encodeURIComponent(sessionId)}/vote`, { vote });
-  },
-  async issueCollegiateResolution(sessionId: string): Promise<CommitteeSession> {
-    return post(`/committee/sessions/${encodeURIComponent(sessionId)}/resolution`);
   },
 
   // ==========================================================================
@@ -487,11 +467,5 @@ export const api = {
   },
   async exportReport(kind: string, format: 'pdf' | 'csv', filters: { department_id?: string; year?: string }): Promise<void> {
     return download(`/reports/export${qs({ kind, format, ...filters })}`, `reporte_${kind}.${format}`);
-  },
-  async verifyPublic(cvd: string): Promise<PublicVerification> {
-    return get(`/public/verify/${encodeURIComponent(cvd)}`);
-  },
-  async downloadPublicCertificate(cvd: string): Promise<void> {
-    return download(`/public/verify/${encodeURIComponent(cvd)}/certificate.pdf`, `constancia_${cvd}.pdf`);
   },
 };

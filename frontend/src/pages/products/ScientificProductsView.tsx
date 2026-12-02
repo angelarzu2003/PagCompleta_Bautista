@@ -38,7 +38,7 @@ export const ScientificProductsView: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const isCoordinator = activeRole === 'research_coordinator';
-  const canRegister = activeRole === 'researcher' || activeRole === 'student_researcher';
+  const canRegister = activeRole === 'researcher';
 
   useEffect(() => {
     setError(null);

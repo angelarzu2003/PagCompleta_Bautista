@@ -1,5 +1,6 @@
 import { config } from './config.js';
 import { openDatabase, closeDatabase, all, run } from './db.js';
+import { migrateStudentRole, migrateRegulationsToMxn } from './migrations.js';
 import { seedIfEmpty } from './seed.js';
 import { createApp } from './app.js';
 import { notify, nowIso } from './lib.js';
@@ -37,6 +38,8 @@ export function runDeadlineJob() {
 
 async function main() {
   const { isNew } = await openDatabase();
+  if (migrateRegulationsToMxn()) console.log('✔ Montos de la normativa convertidos a MXN.');
+  if (migrateStudentRole()) console.log('✔ Cuentas de estudiante migradas a investigador (el rol se eliminó).');
   if (seedIfEmpty()) console.log(`✔ Base de datos inicial creada con datos de la plataforma (${config.dbFile})`);
   else if (isNew) console.log('Base de datos nueva.');
   runDeadlineJob();

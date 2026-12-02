@@ -47,7 +47,6 @@ export const Header: React.FC<HeaderProps> = ({ onToggleMobileMenu }) => {
 
   const roleLabels: Record<SystemRoleCode, string> = {
     researcher: 'Investigador Principal (PI)',
-    student_researcher: 'Estudiante Investigador',
     research_coordinator: 'Coordinador de Investigación',
     committee_member: 'Comité Evaluador',
     department_coordinator: 'Coordinador Departamento',
@@ -73,15 +72,11 @@ export const Header: React.FC<HeaderProps> = ({ onToggleMobileMenu }) => {
     }
   };
 
-  // Búsqueda por código PID, CVD o título entre los proyectos visibles para el usuario
+  // Búsqueda por código o título entre los proyectos visibles para el usuario
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     const term = search.trim().toLowerCase();
     if (!term) return;
-    if (/^urp-/i.test(term)) {
-      window.location.hash = `#/verificar?cvd=${encodeURIComponent(search.trim())}`;
-      return;
-    }
     try {
       const projects = await api.getProjects();
       const match = projects.find(
@@ -114,7 +109,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleMobileMenu }) => {
             value={search}
             onChange={e => setSearch(e.target.value)}
             aria-label="Buscar proyectos"
-            placeholder="Buscar por código PID, CVD o título de proyecto..."
+            placeholder="Buscar por código PID o título de proyecto..."
             className="w-full pl-9 pr-4 py-2 bg-surface-sunken border border-slate-200 rounded-lg text-xs placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-secondary/30 focus:border-secondary transition-all"
           />
         </form>

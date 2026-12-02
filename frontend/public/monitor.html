@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitor del proceso · URPMP</title>
+<style>
+
+  /* Lienzo 1600 x 812 px. Se exporta a PNG con escala 2.2 para impresión. */
+  :root {
+    --ink: #0f172a;
+    --soft: #334155;
+    --muted: #64748b;
+    --line: #cbd5e1;
+    --ip: #1d4ed8;
+    --est: #0e7490;
+    --coord: #15803d;
+    --com: #7c3aed;
+    --sys: #64748b;
+    --back: #ea580c;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  
+  #canvas { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: var(--ink); position: relative; overflow: hidden; width:1600px; height:710px; background:#fff; transform-origin: 0 0; }
+  .abs { position: absolute; }
+
+  /* Encabezado */
+  h1 { position: absolute; left: 36px; top: 26px; font-size: 30px; font-weight: 800; letter-spacing: -0.3px; }
+  .sub { position: absolute; left: 36px; top: 70px; width: 1180px; font-size: 16.5px; color: var(--soft); line-height: 1.35; }
+  .source { position: absolute; right: 36px; top: 34px; width: 330px; text-align: right; font-size: 13.5px; color: var(--muted); line-height: 1.35; }
+
+  /* Columnas de fase */
+  .phase { position: absolute; top: 116px; height: 64px; padding: 8px 12px; border-left: 1px solid var(--line); background: #f1f5f9; }
+  .phase b { display: block; font-size: 17px; font-weight: 800; }
+  .phase span { display: block; font-size: 14px; color: var(--soft); line-height: 1.25; margin-top: 2px; }
+  .phase-corner { position: absolute; left: 36px; top: 116px; width: 170px; height: 64px; background: #f1f5f9; padding: 8px 12px; font-size: 14px; color: var(--muted); font-weight: 600; line-height: 1.25; }
+  .vline { position: absolute; top: 116px; height: 574px; border-left: 1px dashed var(--line); }
+
+  /* Carriles */
+  .lane { position: absolute; left: 36px; width: 1528px; border-top: 1px solid var(--line); }
+  .lane:nth-of-type(even) { background: #fafbfd; }
+  .lane-label { position: absolute; left: 36px; width: 170px; padding: 10px 12px; border-left: 6px solid var(--c); }
+  .lane-label b { display: block; font-size: 16px; font-weight: 800; color: var(--c); line-height: 1.2; }
+  .lane-label span { display: block; font-size: 13.5px; color: var(--soft); margin-top: 3px; line-height: 1.25; }
+  .lane-bottom { position: absolute; left: 36px; top: 690px; width: 1528px; border-top: 1px solid var(--line); }
+
+  /* Actividades */
+  .box {
+    position: absolute; background: #fff; border: 2px solid var(--c); border-radius: 9px;
+    padding: 6px 9px; display: flex; flex-direction: column; justify-content: center; gap: 2px;
+  }
+  .box .t { font-size: 15.5px; font-weight: 700; line-height: 1.22; }
+  .box .n {
+    display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 5px;
+    border-radius: 11px; background: var(--c); color: #fff; font-size: 13.5px; font-weight: 800; margin-right: 6px; vertical-align: 1px;
+  }
+  .box .s { font-size: 14px; color: var(--soft); line-height: 1.25; }
+  .box .pill {
+    align-self: flex-start; font-size: 13.5px; font-weight: 700; color: var(--c); background: color-mix(in srgb, var(--c) 10%, white);
+    border: 1px solid color-mix(in srgb, var(--c) 45%, white); border-radius: 999px; padding: 0 8px; margin-top: 2px;
+  }
+  .box ul { list-style: none; display: grid; gap: 4px; margin-top: 4px; }
+  .box li { font-size: 14px; line-height: 1.25; color: var(--soft); padding-left: 12px; position: relative; }
+  .box li::before { content: ""; position: absolute; left: 0; top: 7px; width: 5px; height: 5px; border-radius: 50%; background: var(--c); }
+  .box.opt { border-style: dashed; border-width: 1.6px; }
+  .box.sys { border: 1.6px dashed var(--sys); background: #f8fafc; }
+  .box.sys .s { color: var(--soft); }
+  .out { font-size: 14px; line-height: 1.3; color: var(--soft); }
+  .out i { font-style: normal; font-weight: 800; display: inline-block; width: 16px; }
+
+  .note { position: absolute; font-size: 14px; color: var(--muted); font-style: italic; line-height: 1.3; display: flex; align-items: center; justify-content: center; text-align: center; }
+
+  svg.flow { position: absolute; left: 0; top: 0; width: 1600px; height: 1131px; pointer-events: none; }
+  .main { stroke: var(--ink); stroke-width: 2.2; fill: none; }
+  .ret { stroke: var(--back); stroke-width: 2.2; fill: none; stroke-dasharray: 7 5; }
+  .lbl { font: 700 14px "Segoe UI", Arial, sans-serif; fill: var(--back); }
+
+  /* Paneles inferiores */
+  .panel { position: absolute; top: 796px; height: 300px; border: 1.5px solid var(--line); border-radius: 12px; padding: 14px 18px; }
+  .panel h2 { font-size: 17px; font-weight: 800; margin-bottom: 8px; }
+  .panel ol { padding-left: 22px; display: grid; gap: 7px; }
+  .panel ol li { font-size: 15px; line-height: 1.32; color: var(--soft); }
+  .panel ol li b { color: var(--ink); }
+  .roles { display: grid; gap: 7px; }
+  .roles div { font-size: 15px; line-height: 1.3; color: var(--soft); }
+  .roles b { color: var(--ink); }
+  .legend { display: grid; gap: 7px; }
+  .legend div { display: flex; align-items: center; gap: 10px; font-size: 14.5px; color: var(--soft); line-height: 1.25; }
+  .legend svg { flex: none; }
+  .key-box { flex: none; width: 46px; height: 24px; border: 2px solid var(--ip); border-radius: 6px; }
+  .key-opt { flex: none; width: 46px; height: 24px; border: 1.6px dashed var(--coord); border-radius: 6px; }
+  .key-sys { flex: none; width: 46px; height: 24px; border: 1.6px dashed var(--sys); background: #f8fafc; border-radius: 6px; }
+  .key-pill { flex: none; font-size: 12.5px; font-weight: 700; color: var(--ip); border: 1px solid #9db4f0; background: #e8eefc; border-radius: 999px; padding: 0 7px; }
+  .states { font-size: 13.5px; color: var(--muted); line-height: 1.35; margin-top: 4px; }
+
+/* ---- Monitor ---- */
+html,body{margin:0;background:#eef2f7;font-family:"Segoe UI","Helvetica Neue",Arial,sans-serif;color:#0f172a}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding:18px 28px;background:#0b2a4a;color:#fff}
+header .proj{flex:1;min-width:280px}
+header .lbl{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#93c5fd;font-weight:700}
+header h1{position:static;font-size:26px;font-weight:800;margin:2px 0 0;line-height:1.2}
+header .code{font-family:Consolas,monospace;font-size:13px;color:#cbd5e1;margin-top:4px}
+select{font:inherit;font-size:14px;padding:7px 10px;border-radius:8px;border:0;max-width:420px}
+.conn{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:700;padding:6px 12px;border-radius:999px;background:#1e3a5f}
+.dot{width:9px;height:9px;border-radius:50%;background:#94a3b8}
+.conn.on .dot{background:#22c55e;animation:blink 1.6s infinite}
+.conn.off .dot{background:#ef4444}
+@keyframes blink{50%{opacity:.25}}
+.statusbar{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:center;padding:12px 28px;background:#fff;border-bottom:1px solid #cbd5e1;font-size:15px}
+.statusbar b{font-size:18px}
+.flash{background:#fef3c7;border:1px solid #f59e0b;color:#78350f;padding:6px 12px;border-radius:8px;font-weight:600;display:none}
+.flash.show{display:inline-block;animation:fadein .5s}
+@keyframes fadein{from{opacity:0;transform:translateY(-4px)}}
+#stage{padding:18px 28px 28px}
+#frame{background:#fff;border-radius:14px;box-shadow:0 1px 3px rgba(0,0,0,.08);overflow:hidden}
+#msg{padding:40px;text-align:center;font-size:16px;color:#475569;display:none}
+#canvas .box,#canvas .fin{transition:opacity .4s}
+#canvas .box.done{opacity:.6}
+#canvas .box.done::after{content:"\2713";position:absolute;top:-9px;right:-9px;width:20px;height:20px;border-radius:50%;background:#15803d;color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center}
+#canvas .now{z-index:5;animation:pulse 1.8s ease-in-out infinite}
+#canvas .now.danger{--c:#dc2626;border-color:#dc2626}
+#canvas .fin.now{--c:#15803d}
+@keyframes pulse{
+  0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c,#2563eb) 50%,transparent);background:color-mix(in srgb,var(--c,#2563eb) 12%,white)}
+  50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--c,#2563eb) 0%,transparent);background:color-mix(in srgb,var(--c,#2563eb) 30%,white)}
+}
+.here{position:absolute;z-index:6;font-size:12px;font-weight:800;color:#fff;background:var(--c,#2563eb);padding:2px 8px;border-radius:6px;white-space:nowrap;transform:translateY(-100%);margin-top:-3px}
+@media (prefers-reduced-motion:reduce){#canvas .now{animation:none;background:color-mix(in srgb,var(--c,#2563eb) 22%,white)}}
+</style>
+</head>
+<body>
+<header>
+  <div class="proj">
+    <div class="lbl">Proyecto en seguimiento</div>
+    <h1 id="title">Cargando…</h1>
+    <div class="code" id="code"></div>
+  </div>
+  <select id="sel" aria-label="Elegir proyecto"></select>
+  <span class="conn" id="conn"><span class="dot"></span><span id="connTxt">Conectando…</span></span>
+</header>
+<div class="statusbar">
+  <span>Estado actual: <b id="status">—</b></span>
+  <span id="updated" style="color:#64748b"></span>
+  <span class="flash" id="flash" role="status"></span>
+</div>
+<div id="stage">
+  <div id="frame">
+    <div id="msg"></div>
+    <div id="wrap"><div id="canvas">
+<!-- Cabecera de fases -->
+<div class="phase-corner">Rol ↓ &nbsp;·&nbsp; Fase →</div>
+<div class="phase" style="left:206px; width:250px"><b>① Propuesta</b><span>Borrador → Enviado</span></div>
+<div class="phase" style="left:456px; width:450px"><b>② Evaluación y dictamen</b><span>Enviado → En evaluación → Aprobado, Subsanación o Rechazado</span></div>
+<div class="phase" style="left:906px; width:400px"><b>③ Ejecución</b><span>Aprobado → En ejecución (puede suspenderse)</span></div>
+<div class="phase" style="left:1306px; width:258px"><b>④ Cierre</b><span>Cierre solicitado → Cerrado</span></div>
+
+<!-- Carriles -->
+<div class="lane" style="top:180px; height:140px"></div>
+<div class="lane" style="top:320px; height:160px; background:#fafbfd"></div>
+<div class="lane" style="top:480px; height:130px"></div>
+<div class="lane" style="top:610px; height:80px; background:#fafbfd"></div>
+<div class="lane-bottom"></div>
+
+<div class="vline" style="left:206px"></div>
+<div class="vline" style="left:456px"></div>
+<div class="vline" style="left:906px"></div>
+<div class="vline" style="left:1306px"></div>
+<div class="vline" style="left:1564px"></div>
+
+<div class="lane-label" style="top:180px; height:140px; --c: var(--ip)"><b>Investigador Principal</b><span>Dueño del proyecto. Propone, corrige y pide el cierre.</span></div>
+<div class="lane-label" style="top:320px; height:160px; --c: var(--coord)"><b>Coordinación de Investigación</b><span>Conduce el trámite y decide cada cambio de estado, con justificación.</span></div>
+<div class="lane-label" style="top:480px; height:130px; --c: var(--com)"><b>Comité Evaluador</b><span>Califica a ciegas con la rúbrica. No cambia estados.</span></div>
+<div class="lane-label" style="top:610px; height:80px; --c: var(--sys)"><b>Sistema</b><span>Automático. Registra todo en la bitácora.</span></div>
+
+<!-- ① Propuesta -->
+<div class="box" data-s="1" style="left:236px; top:188px; width:206px; height:58px; --c: var(--ip)">
+  <span class="t"><span class="n">1</span>Registra la propuesta</span>
+  <span class="s">opcional: pre-chequeo con IA</span>
+</div>
+<div class="box" data-s="2" style="left:236px; top:260px; width:206px; height:52px; --c: var(--ip)">
+  <span class="t"><span class="n">2</span>Envía la propuesta</span>
+  <span class="pill">→ Enviado</span>
+</div>
+<div class="note" style="left:216px; top:326px; width:230px; height:148px">Espera a que la propuesta sea enviada</div>
+<div class="note" style="left:216px; top:486px; width:230px; height:118px">—</div>
+<div class="box sys" style="left:236px; top:624px; width:206px; height:54px">
+  <span class="s">Avisa a la Coordinación que llegó una propuesta</span>
+</div>
+
+<!-- ② Evaluación y dictamen -->
+<div class="note" style="left:470px; top:190px; width:210px; height:80px">Espera el resultado. Los evaluadores no ven su nombre.</div>
+<div class="box" data-s="6" style="left:700px; top:196px; width:190px; height:88px; --c: var(--ip)">
+  <span class="t"><span class="n">6</span>Corrige las observaciones y reenvía</span>
+  <span class="pill">→ En evaluación</span>
+</div>
+<div class="box" data-s="3" style="left:472px; top:334px; width:200px; height:84px; --c: var(--coord)">
+  <span class="t"><span class="n">3</span>Admite la propuesta y asigna evaluadores</span>
+  <span class="pill">→ En evaluación</span>
+  <span class="s">(o la rechaza)</span>
+</div>
+<div class="box" data-s="5" style="left:700px; top:334px; width:190px; height:132px; --c: var(--coord)">
+  <span class="t"><span class="n">5</span>Decide el resultado</span>
+  <span class="s">con justificación obligatoria:</span>
+  <span class="out"><i style="color:var(--coord)">✓</i>Aprobar → paso 7</span>
+  <span class="out"><i style="color:var(--back)">↺</i>Pedir subsanación → 6</span>
+  <span class="out"><i style="color:#b91c1c">✕</i>Rechazar → fin</span>
+</div>
+<div class="box" data-s="4" style="left:470px; top:496px; width:300px; height:100px; --c: var(--com)">
+  <span class="t"><span class="n">4</span>Cada evaluador asignado califica a ciegas</span>
+  <span class="s">rúbrica 35/35/30 + recomendación: aprobar, pedir cambios o rechazar</span>
+</div>
+<div class="box sys" style="left:470px; top:624px; width:428px; height:54px">
+  <span class="s">Oculta el nombre del autor al Comité y avisa al Investigador de cada decisión.</span>
+</div>
+
+<!-- ③ Ejecución -->
+<div class="box" data-s="7" style="left:922px; top:194px; width:170px; height:96px; --c: var(--ip)">
+  <span class="t"><span class="n">7</span>Define el plan de trabajo</span>
+  <span class="s">actividades, pesos y entregables</span>
+</div>
+<div class="box" data-s="9" style="left:1110px; top:194px; width:180px; height:118px; --c: var(--ip)">
+  <span class="t"><span class="n">9</span>Ejecuta el plan</span>
+  <ul>
+    <li>registra el avance</li>
+    <li>sube entregables con evidencia</li>
+    <li>registra productos</li>
+  </ul>
+</div>
+<div class="box" data-s="8" style="left:922px; top:334px; width:170px; height:64px; --c: var(--coord)">
+  <span class="t"><span class="n">8</span>Inicia la ejecución</span>
+  <span class="pill">→ En ejecución</span>
+</div>
+<div class="box opt" data-s="susp" style="left:922px; top:410px; width:170px; height:60px; --c: var(--coord)">
+  <span class="s">Si hace falta: suspende, reanuda o cancela el proyecto</span>
+</div>
+<div class="box" data-s="10" style="left:1110px; top:334px; width:180px; height:84px; --c: var(--coord)">
+  <span class="t"><span class="n">10</span>Revisa entregables y valida productos</span>
+</div>
+<div class="note" style="left:916px; top:486px; width:632px; height:118px">El Comité ya no interviene después del dictamen</div>
+<div class="box sys" style="left:922px; top:624px; width:368px; height:54px">
+  <span class="s">Alertas de vencimiento de entregables: a 7 días, a 1 día y vencido. Calcula el avance ponderado.</span>
+</div>
+
+<!-- ④ Cierre -->
+<div class="box" data-s="11" style="left:1322px; top:198px; width:226px; height:76px; --c: var(--ip)">
+  <span class="t"><span class="n">11</span>Solicita el cierre</span>
+  <span class="s">con el checklist completo</span>
+  <span class="pill">→ Cierre solicitado</span>
+</div>
+<div class="box" data-s="12" style="left:1322px; top:334px; width:226px; height:92px; --c: var(--coord)">
+  <span class="t"><span class="n">12</span>Revisa el checklist y aprueba el cierre</span>
+  <span class="pill">→ Cerrado</span>
+  <span class="s">o lo devuelve a ejecución</span>
+</div>
+<div class="abs fin" data-s="fin" style="left:1400px; top:436px; padding:4px 8px 4px 56px; border-radius:20px; font-size:14.5px; font-weight:800">Fin: Cerrado</div>
+<div class="box sys" style="left:1322px; top:624px; width:226px; height:54px">
+  <span class="s">El expediente queda en solo lectura</span>
+</div>
+
+<!-- Flechas -->
+<svg class="flow" viewBox="0 0 1600 1131" aria-hidden="true">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10" fill="#0f172a"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10" fill="#ea580c"/></marker>
+  </defs>
+  <!-- inicio -->
+  <circle cx="222" cy="214" r="8" fill="#0f172a"/>
+  <path class="main" d="M230 214H234" marker-end="url(#a)"/>
+  <!-- flujo normal -->
+  <path class="main" d="M339 246V258" marker-end="url(#a)"/>
+  <path class="main" d="M442 286H572V332" marker-end="url(#a)"/>
+  <path class="main" d="M540 418V494" marker-end="url(#a)"/>
+  <path class="main" d="M770 546H834V468" marker-end="url(#a)"/>
+  <path class="main" d="M890 350H906V242H920" marker-end="url(#a)"/>
+  <path class="main" d="M1007 290V332" marker-end="url(#a)"/>
+  <path class="main" d="M1092 362H1100V300H1108" marker-end="url(#a)"/>
+  <path class="main" d="M1200 312V332" marker-end="url(#a)"/>
+  <path class="main" d="M1290 236H1320" marker-end="url(#a)"/>
+  <path class="main" d="M1435 274V332" marker-end="url(#a)"/>
+  <path class="main" d="M1435 426V440" marker-end="url(#a)"/>
+  <!-- fin -->
+  <circle cx="1435" cy="454" r="12" fill="#fff" stroke="#0f172a" stroke-width="2.2"/>
+  <circle cx="1435" cy="454" r="7" fill="#0f172a"/>
+  <!-- regresos -->
+  <path class="ret" d="M770 334V286" marker-end="url(#r)"/>
+  <text class="lbl" x="778" y="298">pedir</text>
+  <text class="lbl" x="778" y="313">subsanación</text>
+  <path class="ret" d="M700 260H686V472H580V494" marker-end="url(#r)"/>
+  <text class="lbl" x="676" y="458" text-anchor="end">vuelve a evaluar</text>
+  <path class="ret" d="M1322 402H1304V270H1292" marker-end="url(#r)"/>
+</svg>
+
+
+    </div></div>
+  </div>
+</div>
+<script>
+(function(){
+  var API='/api/v1';
+  var LABELS={'Draft':'Borrador','Submitted':'Enviado','Under review':'En evaluación','Changes requested':'Subsanación solicitada','Approved':'Aprobado','Rejected':'Rechazado','In progress':'En ejecución','Suspended':'Suspendido','Closure requested':'Cierre solicitado','Closed':'Cerrado','Cancelled':'Cancelado'};
+  function R(a,b){var o=[];for(var i=a;i<=b;i++)o.push(String(i));return o;}
+  // Pasos del diagrama en curso ("now") y ya realizados ("done") según el estado
+  var MAP={
+    'Draft':{now:['1','2'],done:[]},
+    'Submitted':{now:['3'],done:R(1,2)},
+    'Under review':{now:['4','5'],done:R(1,3)},
+    'Changes requested':{now:['6'],done:R(1,5)},
+    'Approved':{now:['7','8'],done:R(1,5)},
+    'Rejected':{now:['5'],done:R(1,4),danger:true},
+    'In progress':{now:['9','10'],done:R(1,5).concat(['7','8'])},
+    'Suspended':{now:['susp'],done:R(1,5).concat(['7','8'])},
+    'Cancelled':{now:['susp'],done:[],danger:true},
+    'Closure requested':{now:['12'],done:R(1,5).concat(R(7,11))},
+    'Closed':{now:['fin'],done:R(1,5).concat(R(7,12))}
+  };
+  function $(id){return document.getElementById(id);}
+  var canvas=$('canvas'), wrap=$('wrap');
+  var current=null, es=null, lastStatus=null, timer=null;
+
+  function fit(){var w=$('frame').clientWidth||1600, s=Math.min(1,w/1600);canvas.style.transform='scale('+s+') translateY(-104px)';wrap.style.height=(600*s)+'px';}
+  window.addEventListener('resize',fit);
+
+  function getJSON(path){return fetch(API+path,{credentials:'same-origin'}).then(function(r){if(!r.ok){var e=new Error(r.status);e.status=r.status;throw e;}return r.json();});}
+  function showMsg(t){$('msg').textContent=t;$('msg').style.display=t?'block':'none';wrap.style.display=t?'none':'block';if(!t)fit();}
+  function conn(state,txt){$('conn').className='conn '+state;$('connTxt').textContent=txt;}
+
+  function paint(p){
+    var st=p.status, m=MAP[st]||{now:[],done:[]}, hist=p.status_history||[];
+    var done=m.done.slice();
+    if(st!=='Changes requested'&&done.indexOf('5')>=0&&hist.some(function(h){return h.to_status==='Changes requested';}))done.push('6');
+    if(st==='Cancelled')hist.forEach(function(h){var mm=MAP[h.from_status];if(mm)done=done.concat(mm.done,mm.now.filter(function(x){return x!=='susp';}));});
+    canvas.querySelectorAll('[data-s]').forEach(function(el){el.classList.remove('now','done','danger');});
+    canvas.querySelectorAll('.here').forEach(function(el){el.remove();});
+    done.forEach(function(s){var el=canvas.querySelector('[data-s="'+s+'"]');if(el)el.classList.add('done');});
+    m.now.forEach(function(s,i){
+      var el=canvas.querySelector('[data-s="'+s+'"]');if(!el)return;
+      el.classList.remove('done');el.classList.add('now');if(m.danger)el.classList.add('danger');
+      if(i===0){
+        var tag=document.createElement('div');tag.className='here';
+        tag.textContent=m.danger?'✕ '+LABELS[st]:'● Aquí va el proyecto';
+        tag.style.left=el.style.left;tag.style.top=el.style.top;
+        tag.style.setProperty('--c',m.danger?'#dc2626':(getComputedStyle(el).getPropertyValue('--c').trim()||'#2563eb'));
+        canvas.appendChild(tag);
+      }
+    });
+    $('title').textContent=p.title||p.anonymous_code||'Proyecto';
+    $('code').textContent=(p.code||'')+(p.pi_full_name?' · '+p.pi_full_name:'')+(st==='In progress'?' · Avance ponderado '+(p.overall_progress||0)+'%':'');
+    $('status').textContent=LABELS[st]||st;
+    $('updated').textContent='Última actualización: '+new Date().toLocaleTimeString('es-MX');
+    if(lastStatus&&lastStatus!==st){var f=$('flash');f.textContent='Cambió de «'+LABELS[lastStatus]+'» a «'+LABELS[st]+'»';f.classList.remove('show');void f.offsetWidth;f.classList.add('show');}
+    lastStatus=st;
+  }
+
+  function refresh(){
+    if(!current)return;
+    var id=current;
+    getJSON('/projects/'+encodeURIComponent(id)).then(function(p){if(id===current){showMsg('');paint(p);}})
+      .catch(function(e){if(id===current)showMsg(e.status===401?'Tu sesión terminó. Ingresa de nuevo en la página principal.':'No tienes acceso a este proyecto.');});
+  }
+  function soon(){clearTimeout(timer);timer=setTimeout(refresh,250);}
+
+  var retry=null;
+  // Abre el canal en vivo. Si la sesión cambió (p. ej. alguien inició sesión con otro
+  // usuario en este navegador), se reconecta solo con la cookie vigente.
+  function openStream(id){
+    if(es){es.close();es=null;}
+    clearTimeout(retry);
+    es=new EventSource(API+'/projects/'+encodeURIComponent(id)+'/live');
+    es.addEventListener('ready',function(){conn('on','En vivo');refresh();});
+    es.addEventListener('progress',function(){conn('on','En vivo');soon();});
+    es.addEventListener('expired',function(){es.close();recover(id);});
+    es.onerror=function(){
+      if(es&&es.readyState===2){recover(id);} // el servidor rechazó la conexión
+      else conn('off','Reconectando…');
+    };
+  }
+  function recover(id){
+    if(id!==current)return;
+    conn('','Reconectando…');
+    getJSON('/projects/'+encodeURIComponent(id)).then(function(p){
+      if(id!==current)return;
+      showMsg('');paint(p);openStream(id);
+    }).catch(function(e){
+      if(id!==current)return;
+      conn('off',e.status===401?'Sin sesión':'Sin acceso');
+      showMsg(e.status===401?'No hay sesión iniciada. Ingresa en la página principal; este monitor se reconectará solo.':'El usuario con sesión iniciada no tiene acceso a este proyecto. Se reintentará automáticamente.');
+      retry=setTimeout(function(){recover(id);},4000);
+    });
+  }
+  function watch(id){
+    current=id;lastStatus=null;$('flash').classList.remove('show');
+    history.replaceState(null,'','?proyecto='+encodeURIComponent(id));
+    conn('','Conectando…');
+    refresh();
+    openStream(id);
+  }
+
+  getJSON('/projects').then(function(list){
+    if(!list.length){showMsg('No hay proyectos visibles para tu rol.');conn('off','Sin proyectos');return;}
+    var sel=$('sel');
+    list.forEach(function(p){var o=document.createElement('option');o.value=p.id;o.textContent=(p.code?p.code+' — ':'')+(p.title||p.anonymous_code||p.id);sel.appendChild(o);});
+    var want=new URLSearchParams(location.search).get('proyecto');
+    var first=list.some(function(p){return p.id===want;})?want:list[0].id;
+    sel.value=first;sel.onchange=function(){watch(sel.value);};
+    watch(first);
+  }).catch(function(e){
+    $('title').textContent='Monitor del proceso';
+    showMsg(e.status===401?'Primero inicia sesión en la página principal ('+location.origin+'/) y luego recarga esta página.':'No se pudo conectar con el servidor.');
+    conn('off','Sin conexión');
+  });
+  fit();
+})();
+</script>
+</body>
+</html>

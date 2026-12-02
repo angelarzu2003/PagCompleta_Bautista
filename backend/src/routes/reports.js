@@ -1,8 +1,8 @@
 import express from 'express';
-import { all, get, fromJson } from '../db.js';
+import { all } from '../db.js';
 import { requireAuth } from '../auth.js';
-import { errors, audit, sha256, hasPermission } from '../lib.js';
-import { listProjects, maskNationalId, PRODUCT_SELECT, serializeProduct, canRead, listActivities } from '../repo.js';
+import { errors, audit, hasPermission } from '../lib.js';
+import { listProjects, PRODUCT_SELECT, serializeProduct, canRead, listActivities } from '../repo.js';
 import { buildPdf } from '../pdf.js';
 
 export const router = express.Router();
@@ -112,7 +112,7 @@ router.get('/reports/export', requireAuth, (req, res) => {
     return res.send(csv);
   }
   const body = [
-    `Generado: ${new Date().toLocaleString('es-PE')} por ${req.session.fullName}`,
+    `Generado: ${new Date().toLocaleString('es-MX')} por ${req.session.fullName}`,
     `Registros: ${rows.length}`,
     '',
     ...rows.map((r, i) => `${i + 1}. ${r.filter(v => v !== null && v !== undefined && v !== '').join(' | ')}`),
@@ -120,77 +120,6 @@ router.get('/reports/export', requireAuth, (req, res) => {
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="reporte_${kind}_${stamp}.pdf"`);
   res.send(buildPdf(title, body));
-});
-
-// ===========================================================================
-// VERIFICACIÓN PÚBLICA (sin sesión, NFR-009: datos personales enmascarados)
-// ===========================================================================
-function publicRecord(cvd) {
-  const p = get(
-    `SELECT p.*, u.full_name AS pi_name, u.national_id, d.name AS department_name FROM projects p
-     JOIN users u ON u.id = p.pi_user_id LEFT JOIN catalog_items d ON d.id = p.department_id
-     WHERE upper(p.cvd_code) = upper(?)`,
-    [String(cvd || '').trim()]
-  );
-  if (!p) throw errors.notFound('No existe un documento con ese Código de Verificación Digital.');
-  const approvedAt = get(`SELECT created_at FROM status_history WHERE project_id = ? AND to_status = 'Approved' ORDER BY created_at LIMIT 1`, [p.id])?.created_at;
-  const hash = sha256([p.cvd_code, p.code, p.resolution_number, p.pi_user_id, p.requested_funding, approvedAt].join('|'));
-  const score = get(
-    `SELECT AVG(e.total_score) AS s FROM evaluations e JOIN review_assignments a ON a.id = e.assignment_id WHERE a.project_id = ?`,
-    [p.id]
-  )?.s;
-  return {
-    cvd_code: p.cvd_code,
-    anonymous_code: p.anonymous_code,
-    evaluation_score: score === null || score === undefined ? null : Number(Number(score).toFixed(2)),
-    valid: !['Cancelled'].includes(p.status),
-    project_code: p.code,
-    project_title: p.confidential ? 'Proyecto Confidencial (título reservado)' : p.title,
-    department_name: p.department_name,
-    pi_full_name: p.pi_name,
-    pi_masked_national_id: maskNationalId(p.national_id),
-    resolution_number: p.resolution_number,
-    approved_at: approvedAt,
-    status: p.status,
-    start_date: p.start_date,
-    end_date: p.end_date,
-    requested_funding: p.requested_funding,
-    budget_breakdown: fromJson(p.budget_breakdown, []),
-    document_hash: hash,
-  };
-}
-
-router.get('/public/verify/:cvd', (req, res) => {
-  res.json(publicRecord(req.params.cvd));
-});
-
-router.get('/public/verify/:cvd/certificate.pdf', (req, res) => {
-  const r = publicRecord(req.params.cvd);
-  const pdf = buildPdf('Constancia de Verificacion Digital - URPMP', [
-    `Codigo CVD: ${r.cvd_code}`,
-    `Estado del documento: ${r.valid ? 'AUTENTICO Y VIGENTE' : 'ANULADO'}`,
-    '',
-    `Proyecto: ${r.project_title}`,
-    `Codigo de proyecto: ${r.project_code}`,
-    `Unidad academica: ${r.department_name}`,
-    `Investigador Principal: ${r.pi_full_name} (DNI ${r.pi_masked_national_id})`,
-    `Resolucion de adjudicacion: ${r.resolution_number || '-'}`,
-    `Fecha de aprobacion: ${r.approved_at ? r.approved_at.slice(0, 10) : '-'}`,
-    `Periodo de ejecucion: ${r.start_date} a ${r.end_date}`,
-    `Monto adjudicado: S/ ${r.requested_funding.toFixed(2)}`,
-    '',
-    `Huella SHA-256: ${r.document_hash}`,
-    '',
-    `Verifique en linea ingresando el codigo CVD en la seccion "Verificacion publica" de la plataforma.`,
-  ]);
-  res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', `attachment; filename="constancia_${r.cvd_code}.pdf"`);
-  res.send(pdf);
-});
-
-router.get('/public/resolution/:cvd', (req, res) => {
-  const r = publicRecord(req.params.cvd);
-  res.json(r);
 });
 
 export { canRead };

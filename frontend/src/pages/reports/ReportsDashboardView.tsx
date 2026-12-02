@@ -5,7 +5,7 @@ import { Badge } from '../../components/ui/Badge';
 import { DataTable, Column } from '../../components/ui/DataTable';
 import { api, Catalogs, ReportSummary } from '../../api/client';
 import { Project } from '../../types/domain';
-import { formatCurrencyPEN, formatDate } from '../../utils/formatters';
+import { formatCurrencyMXN, formatDate } from '../../utils/formatters';
 import { useAuth } from '../../context/AuthContext';
 import { Download, FileSpreadsheet, Filter, CheckCircle2, AlertTriangle } from 'lucide-react';
 
@@ -94,7 +94,7 @@ export const ReportsDashboardView: React.FC = () => {
       ),
       mobileLabel: 'Proyecto',
     },
-    { key: 'requested_funding', header: 'Monto (PEN)', render: p => <span className="font-mono tabular-nums text-slate-800">{formatCurrencyPEN(p.requested_funding)}</span>, mobileLabel: 'Monto' },
+    { key: 'requested_funding', header: 'Monto (MXN)', render: p => <span className="font-mono tabular-nums text-slate-800">{formatCurrencyMXN(p.requested_funding)}</span>, mobileLabel: 'Monto' },
     { key: 'status', header: 'Estado', render: p => <Badge status={p.status} />, mobileLabel: 'Estado' },
     { key: 'progress', header: 'Avance', render: p => <span className="font-mono font-bold text-primary">{p.overall_progress || 0}%</span>, mobileLabel: 'Avance' },
   ];
@@ -139,8 +139,8 @@ export const ReportsDashboardView: React.FC = () => {
           </Card>
           <Card padding="p-6">
             <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Financiamiento adjudicado</span>
-            <p className="text-lg font-bold text-primary font-mono">{formatCurrencyPEN(report.totals.approved_funding)}</p>
-            <span className="text-[11px] text-slate-500">Solicitado total: {formatCurrencyPEN(report.totals.requested_funding)}</span>
+            <p className="text-lg font-bold text-primary font-mono">{formatCurrencyMXN(report.totals.approved_funding)}</p>
+            <span className="text-[11px] text-slate-500">Solicitado total: {formatCurrencyMXN(report.totals.requested_funding)}</span>
           </Card>
           <Card padding="p-6">
             <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Productos validados</span>
@@ -317,7 +317,7 @@ export const ReportsDashboardView: React.FC = () => {
                 </div>
                 <div>
                   <span className="text-slate-400 block text-[11px]">Presupuesto Solicitado:</span>
-                  <p className="font-mono font-bold text-primary tabular-nums">{formatCurrencyPEN(sheetProject.requested_funding)}</p>
+                  <p className="font-mono font-bold text-primary tabular-nums">{formatCurrencyMXN(sheetProject.requested_funding)}</p>
                 </div>
                 <div>
                   <span className="text-slate-400 block text-[11px]">Unidad / Área / Línea:</span>

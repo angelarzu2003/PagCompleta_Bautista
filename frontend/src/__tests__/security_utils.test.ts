@@ -62,7 +62,7 @@ describe('Utilidades de seguridad, concurrencia y formato del cliente', () => {
   it('Aplica matriz de permisos RBAC estricta (Tabla 8.3 de A3)', () => {
     expect(hasPermission('researcher', 'create_project')).toBe(true);
     expect(hasPermission('researcher', 'assign_reviewers')).toBe(false);
-    expect(hasPermission('committee_member', 'vote_committee')).toBe(true);
+    expect(hasPermission('committee_member', 'evaluate_project')).toBe(true);
     expect(hasPermission('committee_member', 'edit_parameters')).toBe(false);
     expect(hasPermission('research_coordinator', 'validate_product')).toBe(true);
     expect(hasPermission('administrator', 'view_audit_log')).toBe(true);

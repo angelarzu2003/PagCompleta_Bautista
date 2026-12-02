@@ -514,7 +514,6 @@ export const AdminPanelView: React.FC = () => {
             className="w-full p-2 bg-surface-sunken border border-slate-200 rounded-md"
           >
             <option value="researcher">Investigador Principal</option>
-            <option value="student_researcher">Estudiante Investigador</option>
             <option value="research_coordinator">Coordinador de Investigación</option>
             <option value="committee_member">Comité Evaluador</option>
             <option value="department_coordinator">Coordinador de Departamento</option>
@@ -552,7 +551,6 @@ export const AdminPanelView: React.FC = () => {
         <div className="space-y-2 text-xs">
           {[
             { code: 'researcher', name: 'Investigador Principal (PI)' },
-            { code: 'student_researcher', name: 'Estudiante Investigador' },
             { code: 'research_coordinator', name: 'Coordinador de Investigación' },
             { code: 'committee_member', name: 'Comité Evaluador' },
             { code: 'department_coordinator', name: 'Coordinador de Departamento' },

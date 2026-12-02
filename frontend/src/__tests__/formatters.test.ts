@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  formatCurrencyPEN,
+  formatCurrencyMXN,
   formatCurrencyUSD,
   formatDate,
   maskNationalId,
@@ -9,8 +9,8 @@ import {
 } from '../utils/formatters';
 
 describe('Utilidades de Formateo y Privacidad (NFR-009, NFR-015)', () => {
-  it('Formatea montos en Soles (PEN) con separador de miles y decimales', () => {
-    const formatted = formatCurrencyPEN(157500.0);
+  it('Formatea montos en pesos mexicanos (MXN) con separador de miles y decimales', () => {
+    const formatted = formatCurrencyMXN(157500.0);
     expect(formatted).toContain('157');
     expect(formatted).toContain('500');
   });

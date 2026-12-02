@@ -18,10 +18,6 @@ export const Footer: React.FC = () => {
             Normativas Académicas
           </a>
           <span className="text-slate-300">|</span>
-          <a href="#/verificar" className="hover:text-secondary transition-colors">
-            Portal CVD
-          </a>
-          <span className="text-slate-300">|</span>
           <a href="#/ingresar" className="hover:text-secondary transition-colors">
             Aviso de Privacidad
           </a>

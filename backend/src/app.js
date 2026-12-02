@@ -8,6 +8,7 @@ import { ApiError, randomToken } from './lib.js';
 import { router as coreRouter } from './routes/core.js';
 import { router as projectsRouter } from './routes/projects.js';
 import { router as reportsRouter } from './routes/reports.js';
+import { router as liveRouter } from './routes/live.js';
 
 export function createApp() {
   const app = express();
@@ -34,6 +35,7 @@ export function createApp() {
   api.use(verifyCsrf);
   api.use(coreRouter);
   api.use(reportsRouter); // incluye rutas públicas /public/*
+  api.use(liveRouter); // flujo en vivo (SSE) de un proyecto
   api.use(projectsRouter);
   api.use((_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Endpoint no encontrado.')));
 

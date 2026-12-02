@@ -13,6 +13,8 @@
     "build": "npm run build --prefix frontend",
     "test": "npm test --prefix backend && npm test --prefix frontend",
     "reset-db": "npm run seed --prefix backend",
-    "postinstall": "node scripts/setup.js"
+    "postinstall": "node scripts/setup.js",
+    "vaciar-proyectos": "node backend/src/vaciar-proyectos.js",
+    "demo": "node backend/src/demo-flujo.js"
   }
 }

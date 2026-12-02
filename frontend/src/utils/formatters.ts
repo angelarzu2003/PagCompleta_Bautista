@@ -3,11 +3,11 @@
  * Cumplen con NFR-015 (Idioma español) y formatos numéricos tabulares.
  */
 
-/** Formatea montos a Soles peruanos (PEN) con alineación y separadores de miles */
-export function formatCurrencyPEN(amount: number): string {
-  return new Intl.NumberFormat('es-PE', {
+/** Formatea montos en pesos mexicanos (MXN) con separadores de miles */
+export function formatCurrencyMXN(amount: number): string {
+  return new Intl.NumberFormat('es-MX', {
     style: 'currency',
-    currency: 'PEN',
+    currency: 'MXN',
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(amount);
@@ -39,7 +39,7 @@ export function formatDateTime(isoDateTime: string | undefined | null): string {
   if (!isoDateTime) return '—';
   try {
     const date = new Date(isoDateTime);
-    return new Intl.DateTimeFormat('es-PE', {
+    return new Intl.DateTimeFormat('es-MX', {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',

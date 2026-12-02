@@ -6,8 +6,8 @@ import { Badge } from '../../components/ui/Badge';
 import { Modal } from '../../components/ui/Modal';
 import { api, ReviewAssignmentWithProject } from '../../api/client';
 import { EvaluationDecisionType } from '../../types/domain';
-import { formatDate, formatCurrencyPEN } from '../../utils/formatters';
-import { FileSearch, Sparkles, AlertTriangle, CheckCircle2, Clock, ShieldAlert, Send, Lock } from 'lucide-react';
+import { formatDate, formatCurrencyMXN } from '../../utils/formatters';
+import { FileSearch, Sparkles, AlertTriangle, CheckCircle2, Clock, ShieldAlert, Send, Lock, ThumbsUp, RotateCcw, XCircle, Save } from 'lucide-react';
 
 const CRITERIA = [
   { id: 'crit-01', label: '1. Rigor Metodológico', max: 35 },
@@ -15,11 +15,38 @@ const CRITERIA = [
   { id: 'crit-03', label: '3. Coherencia Presupuestal', max: 30 },
 ];
 
-const RECOMMENDATIONS: { value: EvaluationDecisionType; label: string }[] = [
-  { value: 'approve', label: 'Aprobar' },
-  { value: 'request_changes', label: 'Solicitar cambios' },
-  { value: 'reject', label: 'Rechazar' },
+/** Las tres recomendaciones de FR-016, visibles a la vez (ninguna viene marcada). */
+const RECOMMENDATIONS: { value: EvaluationDecisionType; label: string; hint: string; icon: React.ReactNode; on: string }[] = [
+  { value: 'approve', label: 'Aprobar', hint: 'Cumple los criterios; puede financiarse como está.', icon: <ThumbsUp className="w-4 h-4" />, on: 'border-emerald-500 bg-emerald-50 text-emerald-800' },
+  { value: 'request_changes', label: 'Pedir cambios', hint: 'Es viable si corrige las observaciones.', icon: <RotateCcw className="w-4 h-4" />, on: 'border-amber-500 bg-amber-50 text-amber-800' },
+  { value: 'reject', label: 'Rechazar', hint: 'No alcanza los criterios mínimos.', icon: <XCircle className="w-4 h-4" />, on: 'border-red-500 bg-red-50 text-red-800' },
 ];
+const REC_LABEL: Record<string, string> = { approve: 'Aprobar', request_changes: 'Pedir cambios', reject: 'Rechazar' };
+const MIN_SCORE = 70; // Art. 20: puntaje mínimo aprobatorio
+
+interface Draft {
+  scores: Record<string, number>;
+  justifications: Record<string, string>;
+  recommendation: EvaluationDecisionType | null;
+  comments: string;
+}
+const draftKey = (id: string) => `urpmp-borrador-evaluacion-${id}`;
+const readDraft = (id: string): Draft | null => {
+  try {
+    const raw = localStorage.getItem(draftKey(id));
+    return raw ? (JSON.parse(raw) as Draft) : null;
+  } catch {
+    return null;
+  }
+};
+const writeDraft = (id: string, d: Draft | null) => {
+  try {
+    if (d) localStorage.setItem(draftKey(id), JSON.stringify(d));
+    else localStorage.removeItem(draftKey(id));
+  } catch {
+    /* sin almacenamiento local: el borrador solo vive en la página */
+  }
+};
 
 export const ReviewInboxView: React.FC = () => {
   const { user, activeRole } = useAuth();
@@ -32,7 +59,9 @@ export const ReviewInboxView: React.FC = () => {
   const [conflictReason, setConflictReason] = useState('');
   const [scores, setScores] = useState<Record<string, number>>({ 'crit-01': 0, 'crit-02': 0, 'crit-03': 0 });
   const [justifications, setJustifications] = useState<Record<string, string>>({});
-  const [recommendation, setRecommendation] = useState<EvaluationDecisionType>('approve');
+  const [recommendation, setRecommendation] = useState<EvaluationDecisionType | null>(null);
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
   const [evaluationComments, setEvaluationComments] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -58,12 +87,34 @@ export const ReviewInboxView: React.FC = () => {
   const totalScore = CRITERIA.reduce((s, c) => s + (scores[c.id] || 0), 0);
   const canEvaluate = activeRole === 'committee_member' && selected && !selected.evaluation && !selected.has_conflict_of_interest;
 
+  // Al cambiar de expediente se recupera su borrador (si existe)
   useEffect(() => {
-    setScores({ 'crit-01': 0, 'crit-02': 0, 'crit-03': 0 });
-    setJustifications({});
-    setEvaluationComments('');
-    setRecommendation('approve');
+    const d = selectedId ? readDraft(selectedId) : null;
+    setScores(d?.scores ?? { 'crit-01': 0, 'crit-02': 0, 'crit-03': 0 });
+    setJustifications(d?.justifications ?? {});
+    setEvaluationComments(d?.comments ?? '');
+    setRecommendation(d?.recommendation ?? null);
+    setDraftSavedAt(d ? 'recuperado' : null);
   }, [selectedId]);
+
+  const saveDraft = () => {
+    if (!selectedId) return;
+    writeDraft(selectedId, { scores, justifications, recommendation, comments: evaluationComments });
+    setDraftSavedAt(new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }));
+  };
+
+  // Avisos de coherencia entre el puntaje y la recomendación
+  const coherenceWarning =
+    recommendation === 'approve' && totalScore < MIN_SCORE
+      ? `Recomiendas aprobar, pero el puntaje (${totalScore}) está por debajo del mínimo aprobatorio de ${MIN_SCORE}.`
+      : recommendation === 'reject' && totalScore >= 85
+        ? `Recomiendas rechazar con un puntaje alto (${totalScore}). Explica el motivo en la fundamentación.`
+        : null;
+  const formError = !recommendation
+    ? 'Elige una recomendación.'
+    : evaluationComments.trim().length < 10
+      ? 'Escribe la fundamentación (mínimo 10 caracteres).'
+      : null;
 
   const handleDeclareConflict = async () => {
     if (!selected) return;
@@ -83,11 +134,7 @@ export const ReviewInboxView: React.FC = () => {
   };
 
   const handleEmitDictamen = async () => {
-    if (!selected) return;
-    if (evaluationComments.trim().length < 10) {
-      alert('La justificación cualitativa del dictamen es obligatoria (mínimo 10 caracteres).');
-      return;
-    }
+    if (!selected || !recommendation || formError) return;
     setIsSubmitting(true);
     try {
       await api.submitEvaluation(selected.id, {
@@ -95,7 +142,8 @@ export const ReviewInboxView: React.FC = () => {
         comments: evaluationComments,
         rubric_scores: CRITERIA.map(c => ({ criterion_id: c.id, score: scores[c.id] || 0, qualitative_justification: justifications[c.id] || '' })),
       });
-      alert(`Dictamen registrado (${totalScore}/100). La evaluación queda sellada y es inmutable (BR-003).`);
+      writeDraft(selected.id, null);
+      setIsConfirmOpen(false);
       load();
     } catch (err: any) {
       alert(err.fields?.[0]?.message || err.message);
@@ -111,7 +159,7 @@ export const ReviewInboxView: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
         <div>
           <span className="text-xs font-mono font-semibold text-secondary uppercase tracking-wider">Evaluación por Pares Ciegos (BR-014) • Comité Institucional</span>
-          <h1 className="text-2xl font-bold text-primary tracking-tight mt-1">Bandeja de Revisión y Dictamen Colegiado</h1>
+          <h1 className="text-2xl font-bold text-primary tracking-tight mt-1">Bandeja de Revisión</h1>
         </div>
         <span className="text-xs text-slate-500 font-mono">
           {activeRole === 'committee_member' ? 'Revisor Activo' : 'Coordinación (solo lectura)'}: <strong className="text-primary">{user?.full_name}</strong>
@@ -161,7 +209,7 @@ export const ReviewInboxView: React.FC = () => {
                     ) : a.has_conflict_of_interest ? (
                       <span className="text-amber-600 font-semibold">Inhibido</span>
                     ) : (
-                      <span className="font-mono font-bold text-primary">{(a.project.requested_funding / 1000).toFixed(0)}k PEN</span>
+                      <span className="font-mono font-bold text-primary">{(a.project.requested_funding / 1000).toFixed(0)}k MXN</span>
                     )}
                   </div>
                   {activeRole === 'research_coordinator' && a.reviewer_name && <p className="text-[10px] text-slate-400 mt-1">{a.reviewer_alias} · {a.reviewer_name}</p>}
@@ -219,7 +267,7 @@ export const ReviewInboxView: React.FC = () => {
                   <h3 className="font-bold text-primary">Metodología y Plan Experimental:</h3>
                   <p className="p-3 bg-surface-sunken rounded-lg border border-slate-200">{p.current_version?.methodology || '—'}</p>
                   <p className="text-[11px] text-slate-500">
-                    Presupuesto: <strong className="font-mono">{formatCurrencyPEN(p.requested_funding)}</strong> · Ejecución: {formatDate(p.start_date)} – {formatDate(p.end_date)}
+                    Presupuesto: <strong className="font-mono">{formatCurrencyMXN(p.requested_funding)}</strong> · Ejecución: {formatDate(p.start_date)} – {formatDate(p.end_date)}
                   </p>
                 </div>
               </Card>
@@ -234,8 +282,13 @@ export const ReviewInboxView: React.FC = () => {
                   <div className="space-y-3">
                     <div className="flex items-center gap-2 text-emerald-700">
                       <CheckCircle2 className="w-5 h-5" />
-                      <h3 className="text-sm font-bold">Dictamen emitido</h3>
+                      <h3 className="text-sm font-bold">Evaluación enviada</h3>
                     </div>
+                    {selected.evaluation.recommendation && (
+                      <p className="text-xs">
+                        Recomendación: <strong className="text-primary">{REC_LABEL[selected.evaluation.recommendation] ?? selected.evaluation.recommendation}</strong>
+                      </p>
+                    )}
                     <p className="text-2xl font-mono font-bold text-primary">{selected.evaluation.total_score} / 100</p>
                     <p className="text-xs text-slate-600 italic">"{selected.evaluation.comments}"</p>
                     {selected.evaluation.rubric_scores?.map(r => (
@@ -256,14 +309,21 @@ export const ReviewInboxView: React.FC = () => {
                   <p className="text-xs text-slate-500">Evaluación pendiente del revisor asignado ({selected.reviewer_alias}).</p>
                 ) : (
                   <>
+                    <div className="flex items-center justify-between gap-2 rounded-component bg-surface-sunken px-3 py-2">
+                      <span className="text-[11px] text-slate-600">¿Tienes relación con esta propuesta?</span>
+                      <button type="button" onClick={() => setIsConflictModalOpen(true)} className="inline-flex items-center gap-1 text-[11px] font-semibold text-danger-text hover:underline">
+                        <ShieldAlert className="w-3.5 h-3.5" /> Declarar conflicto de interés
+                      </button>
+                    </div>
+
                     <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                       <div>
-                        <h3 className="text-sm font-bold text-primary">Rúbrica de Calificación</h3>
-                        <p className="text-[11px] text-slate-500">Puntaje acumulado: 0 a 100 puntos (mínimo aprobatorio 70)</p>
+                        <h3 className="text-sm font-bold text-primary">1. Califica con la rúbrica</h3>
+                        <p className="text-[11px] text-slate-500">0 a 100 puntos · mínimo aprobatorio {MIN_SCORE}</p>
                       </div>
                       <div className="text-right">
-                        <span className={`font-mono text-2xl font-bold tabular-nums ${totalScore >= 70 ? 'text-emerald-700' : 'text-secondary'}`}>{totalScore}</span>
-                        <span className="text-[10px] text-slate-400 block font-medium">/ 100 Pts</span>
+                        <span className={`font-mono text-2xl font-bold tabular-nums ${totalScore >= MIN_SCORE ? 'text-emerald-700' : 'text-secondary'}`}>{totalScore}</span>
+                        <span className="text-[10px] text-slate-400 block font-medium">/ 100 pts</span>
                       </div>
                     </div>
 
@@ -271,7 +331,7 @@ export const ReviewInboxView: React.FC = () => {
                       <div key={c.id} className="space-y-1.5">
                         <div className="flex items-center justify-between text-xs">
                           <label htmlFor={`score-${c.id}`} className="font-semibold text-primary">
-                            {c.label} (Máx. {c.max}):
+                            {c.label} (máx. {c.max})
                           </label>
                           <span className="font-mono font-bold text-secondary">{scores[c.id]} pts</span>
                         </div>
@@ -288,52 +348,74 @@ export const ReviewInboxView: React.FC = () => {
                           type="text"
                           value={justifications[c.id] || ''}
                           onChange={e => setJustifications(prev => ({ ...prev, [c.id]: e.target.value }))}
-                          placeholder="Justificación del criterio…"
+                          placeholder="Justificación del criterio (opcional)"
                           aria-label={`Justificación ${c.label}`}
                           className="w-full px-2 py-1.5 bg-surface-sunken border border-slate-200 rounded-md text-[11px]"
                         />
                       </div>
                     ))}
 
-                    <div className="space-y-1.5">
-                      <label htmlFor="recommendation" className="text-xs font-semibold text-primary block">
-                        Recomendación *
-                      </label>
-                      <select
-                        id="recommendation"
-                        value={recommendation}
-                        onChange={e => setRecommendation(e.target.value as EvaluationDecisionType)}
-                        className="w-full p-2 bg-surface-sunken border border-slate-200 rounded-md text-xs"
-                      >
-                        {RECOMMENDATIONS.map(r => (
-                          <option key={r.value} value={r.value}>
-                            {r.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    <fieldset className="space-y-2">
+                      <legend className="text-sm font-bold text-primary mb-1">2. Tu recomendación</legend>
+                      <p className="text-[11px] text-slate-500 -mt-1">Es una recomendación: la decisión final la toma la Coordinación con todas las evaluaciones.</p>
+                      {RECOMMENDATIONS.map(r => {
+                        const on = recommendation === r.value;
+                        return (
+                          <label
+                            key={r.value}
+                            className={`flex items-start gap-2.5 rounded-component border-2 p-2.5 cursor-pointer transition-colors ${on ? r.on : 'border-slate-200 hover:border-slate-300 text-slate-700'}`}
+                          >
+                            <input type="radio" name="recommendation" value={r.value} checked={on} onChange={() => setRecommendation(r.value)} className="sr-only" />
+                            <span className="mt-0.5 shrink-0">{r.icon}</span>
+                            <span className="min-w-0">
+                              <span className="block text-xs font-bold">{r.label}</span>
+                              <span className="block text-[11px] opacity-80">{r.hint}</span>
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </fieldset>
 
-                    <div className="space-y-1.5 pt-2">
-                      <label htmlFor="eval-comments" className="text-xs font-semibold text-primary block">
-                        Fundamentación Cualitativa del Dictamen *
+                    {coherenceWarning && (
+                      <p role="alert" className="flex items-start gap-1.5 rounded-component border border-amber-300 bg-amber-50 p-2 text-[11px] text-amber-800">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" /> {coherenceWarning}
+                      </p>
+                    )}
+
+                    <div className="space-y-1.5">
+                      <label htmlFor="eval-comments" className="text-sm font-bold text-primary block">
+                        3. Fundamenta tu evaluación
                       </label>
                       <textarea
                         id="eval-comments"
                         rows={3}
                         value={evaluationComments}
                         onChange={e => setEvaluationComments(e.target.value)}
-                        placeholder="Ingrese los argumentos técnicos y éticos del dictamen..."
+                        placeholder="Argumentos técnicos y éticos. Si pides cambios, indica cuáles."
                         className="w-full p-2.5 bg-surface-sunken border border-slate-200 rounded-lg text-xs leading-relaxed"
                       />
                     </div>
 
-                    <div className="space-y-3 pt-3 border-t border-slate-100">
-                      <Button type="button" variant="primary" isLoading={isSubmitting} onClick={handleEmitDictamen} className="w-full shadow-md" icon={<Send className="w-4 h-4" />}>
-                        Emitir Dictamen Vinculante
+                    <div className="space-y-2 pt-3 border-t border-slate-100">
+                      <Button
+                        type="button"
+                        variant="primary"
+                        disabled={Boolean(formError)}
+                        onClick={() => setIsConfirmOpen(true)}
+                        className="w-full shadow-md"
+                        icon={<Send className="w-4 h-4" />}
+                      >
+                        Revisar y enviar mi evaluación
                       </Button>
-                      <Button type="button" variant="danger" size="sm" onClick={() => setIsConflictModalOpen(true)} className="w-full" icon={<ShieldAlert className="w-4 h-4" />}>
-                        Declarar Conflicto de Interés
+                      {formError && <p className="text-[11px] text-slate-500 text-center">{formError}</p>}
+                      <Button type="button" variant="ghost" size="sm" onClick={saveDraft} className="w-full" icon={<Save className="w-4 h-4" />}>
+                        Guardar borrador
                       </Button>
+                      {draftSavedAt && (
+                        <p className="text-[11px] text-slate-400 text-center">
+                          {draftSavedAt === 'recuperado' ? 'Se recuperó tu borrador guardado en este navegador.' : `Borrador guardado a las ${draftSavedAt}.`}
+                        </p>
+                      )}
                     </div>
                   </>
                 )}
@@ -342,6 +424,45 @@ export const ReviewInboxView: React.FC = () => {
           )}
         </div>
       )}
+
+      <Modal
+        isOpen={isConfirmOpen}
+        onClose={() => setIsConfirmOpen(false)}
+        title="¿Enviar tu evaluación?"
+        description="Una vez enviada no se puede modificar (BR-003)."
+        footer={
+          <div className="flex items-center gap-3">
+            <Button type="button" variant="ghost" onClick={() => setIsConfirmOpen(false)}>
+              Seguir editando
+            </Button>
+            <Button type="button" variant="primary" isLoading={isSubmitting} onClick={handleEmitDictamen} icon={<Send className="w-4 h-4" />}>
+              Enviar evaluación
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3 text-xs text-slate-700">
+          <div className="flex items-center justify-between rounded-component bg-surface-sunken p-3">
+            <span>Puntaje total</span>
+            <span className="font-mono text-lg font-bold text-primary">{totalScore} / 100</span>
+          </div>
+          {CRITERIA.map(c => (
+            <div key={c.id} className="flex justify-between border-b border-slate-100 pb-1">
+              <span>{c.label}</span>
+              <span className="font-mono">{scores[c.id]}/{c.max}</span>
+            </div>
+          ))}
+          <p>
+            Recomendación: <strong className="text-primary">{recommendation ? REC_LABEL[recommendation] : '—'}</strong>
+          </p>
+          <p className="italic text-slate-600">"{evaluationComments.trim()}"</p>
+          {coherenceWarning && (
+            <p className="flex items-start gap-1.5 rounded-component border border-amber-300 bg-amber-50 p-2 text-[11px] text-amber-800">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" /> {coherenceWarning}
+            </p>
+          )}
+        </div>
+      </Modal>
 
       <Modal
         isOpen={isConflictModalOpen}

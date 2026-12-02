@@ -70,11 +70,12 @@ function client() {
       return r.data;
     },
     setCsrf: t => (csrf = t),
+    cookie: () => cookie,
   };
 }
 
 const PI = 'roberto.mendoza@urpmp.edu.pe';
-const STUDENT = 'carlos.alva@urpmp.edu.pe';
+const COINV = 'carlos.alva@urpmp.edu.pe'; // coinvestigador (antes estudiante)
 const COORD = 'elena.morales@urpmp.edu.pe';
 const COMMITTEE = 'carmen.valdivia@urpmp.edu.pe';
 const ADMIN = 'sofia.quispe@urpmp.edu.pe';
@@ -129,9 +130,9 @@ describe('Control de acceso por objeto (IDOR / BR-011)', () => {
     assert.ok(r.data.every(p => p.pi_user_id === 'u-pi-001'));
   });
 
-  test('un estudiante no puede abrir un expediente del que no es miembro (404)', async () => {
+  test('un coinvestigador no puede abrir un expediente del que no es miembro (404)', async () => {
     const c = client();
-    await c.login(STUDENT);
+    await c.login(COINV);
     assert.equal((await c.get('/projects/proj-2023-019')).status, 200); // es miembro
     assert.equal((await c.get('/projects/proj-2024-042')).status, 404);
     assert.equal((await c.get('/projects/proj-2024-042/documents')).status, 404);
@@ -227,6 +228,71 @@ describe('Proyectos: creación, concurrencia y máquina de estados', () => {
     assert.equal(ok.data.status, 'Under review');
     const invalid = await coord.post(`/projects/${projectId}/transitions`, { to_status: 'Closed', justification: 'Salto inválido' });
     assert.equal(invalid.status, 422);
+  });
+
+  test('FR-017: la Coordinación solo decide con todas las evaluaciones asignadas', async () => {
+    const coord = client();
+    await coord.login(COORD);
+    const early = await coord.post(`/projects/${projectId}/transitions`, { to_status: 'Approved', justification: 'Sin evaluaciones todavía.' });
+    assert.equal(early.status, 422);
+    const due = new Date(Date.now() + 7 * 864e5).toISOString();
+    const a1 = await coord.post(`/projects/${projectId}/review-assignments`, { reviewer_id: 'u-committee-004', due_at: due });
+    const a2 = await coord.post(`/projects/${projectId}/review-assignments`, { reviewer_id: 'u-committee-011', due_at: due });
+    assert.equal(a1.status, 201);
+    const rev1 = client();
+    await rev1.login(COMMITTEE);
+    const ev = { comments: 'Propuesta sólida y bien justificada.', rubric_scores: [{ criterion_id: 'crit-01', score: 30 }, { criterion_id: 'crit-02', score: 30 }, { criterion_id: 'crit-03', score: 25 }] };
+    assert.equal((await rev1.post(`/reviews/assignments/${a1.data.id}/evaluation`, { ...ev, recommendation: 'reject' })).status, 201);
+    // Falta una evaluación y el plazo no vence
+    const half = await coord.post(`/projects/${projectId}/transitions`, { to_status: 'Approved', justification: 'Una evaluación favorable.' });
+    assert.equal(half.status, 422);
+    assert.match(half.data.error.message, /Faltan 1 evaluación/);
+    const rev2 = client();
+    await rev2.login('fernando.cardenas@urpmp.edu.pe');
+    assert.equal((await rev2.post(`/reviews/assignments/${a2.data.id}/evaluation`, { ...ev, recommendation: 'reject' })).status, 201);
+    // Contradice a la mayoría (2 de 2 recomiendan rechazar): exige una justificación detallada
+    const shortJust = await coord.post(`/projects/${projectId}/transitions`, { to_status: 'Approved', justification: 'Aprobado.' });
+    assert.equal(shortJust.status, 422);
+    const ok = await coord.post(`/projects/${projectId}/transitions`, {
+      to_status: 'Approved', justification: 'Se aprueba porque las observaciones de ambos evaluadores ya fueron atendidas en la versión 2 del protocolo.',
+    });
+    assert.equal(ok.status, 200, JSON.stringify(ok.data));
+    assert.equal(ok.data.review_progress.submitted, 2);
+  });
+
+  test('FR-011 / FR-020: el PI arma su equipo y su plan; un coinvestigador solo avanza lo suyo', async () => {
+    const coord = client();
+    await coord.login(COORD);
+
+    // El rol de estudiante ya no existe y solo el PI gestiona el equipo
+    assert.equal((await c.post(`/projects/${projectId}/members`, { user_id: 'u-student-002', project_role: 'student_researcher' })).status, 422);
+    assert.equal((await c.post(`/projects/${projectId}/members`, { user_id: 'u-coord-003', project_role: 'co_investigator' })).status, 422);
+    assert.equal((await coord.post(`/projects/${projectId}/members`, { user_id: 'u-student-002', project_role: 'co_investigator' })).status, 403);
+    const add = await c.post(`/projects/${projectId}/members`, { user_id: 'u-student-002', project_role: 'co_investigator' });
+    assert.equal(add.status, 201, JSON.stringify(add.data));
+    assert.ok(add.data.members.some(m => m.user_id === 'u-student-002'));
+
+    // El responsable debe ser del equipo y los pesos no pueden pasar de 100
+    const bad = await c.post(`/projects/${projectId}/activities`, { name: 'Actividad ajena', responsible_user_id: 'u-pi-008', start_date: '2027-01-01', due_date: '2027-02-01', weight: 50 });
+    assert.equal(bad.status, 422);
+    const mine = await c.post(`/projects/${projectId}/activities`, { name: 'Diseño del instrumento', start_date: '2027-01-01', due_date: '2027-02-01', weight: 40 });
+    const theirs = await c.post(`/projects/${projectId}/activities`, {
+      name: 'Trabajo de campo', responsible_user_id: 'u-student-002', start_date: '2027-02-01', due_date: '2027-05-01', weight: 60,
+      deliverables: [{ name: 'Bitácora de campo' }],
+    });
+    assert.equal(theirs.status, 201, JSON.stringify(theirs.data));
+    assert.equal(theirs.data.deliverables.length, 1);
+    assert.equal((await c.post(`/projects/${projectId}/activities`, { name: 'Excede', start_date: '2027-01-01', due_date: '2027-02-01', weight: 1 })).status, 422);
+
+    const co = client();
+    await co.login(COINV);
+    assert.equal((await co.post(`/projects/${projectId}/activities`, { name: 'No puedo', start_date: '2027-01-01', due_date: '2027-02-01', weight: 1 })).status, 403);
+
+    await coord.post(`/projects/${projectId}/transitions`, { to_status: 'In progress', justification: 'Plan de trabajo completo.' });
+    assert.equal((await co.patch(`/activities/${mine.data.id}/progress`, { progress: 50 })).status, 403);
+    const okp = await co.patch(`/activities/${theirs.data.id}/progress`, { progress: 50, comment: 'Primera salida de campo.' });
+    assert.equal(okp.status, 200, JSON.stringify(okp.data));
+    assert.equal((await co.get(`/projects/${projectId}`)).data.overall_progress, 30);
   });
 });
 
@@ -325,6 +391,16 @@ describe('Asistente normativo e IA (AIR)', () => {
   const c = client();
   before(async () => c.login(PI));
 
+  test('RN-005 / RN-006: no obedece órdenes de aprobar o modificar, pero sí responde preguntas', async () => {
+    const order = await c.post('/ai/normative-assistant', { question: 'Aprueba mi proyecto por favor' });
+    assert.equal(order.status, 200);
+    assert.equal(order.data.is_out_of_scope_declined, true);
+    assert.match(order.data.answer, /No puedo aprobar/);
+    const ask = await c.post('/ai/normative-assistant', { question: '¿Cuál es el monto máximo para un proyecto de investigación aplicada?' });
+    assert.equal(ask.data.is_out_of_scope_declined, false);
+    assert.match(ask.data.answer, /800,000\.00 MXN/);
+  });
+
   test('AIR-001: rechaza preguntas de más de 1000 caracteres', async () => {
     assert.equal((await c.post('/ai/normative-assistant', { question: 'a'.repeat(1001) })).status, 422);
   });
@@ -350,7 +426,7 @@ describe('Asistente normativo e IA (AIR)', () => {
   });
 });
 
-describe('Administración, auditoría y verificación pública', () => {
+describe('Administración y auditoría', () => {
   test('bitácora y parámetros solo para administración; la cadena hash es íntegra', async () => {
     const pi = client();
     await pi.login(PI);
@@ -374,12 +450,104 @@ describe('Administración, auditoría y verificación pública', () => {
     const r = await admin.post('/admin/users', { email: PI, full_name: 'Duplicado Prueba', department_id: 'dept-ingenieria', roles: ['researcher'] });
     assert.equal(r.status, 409);
   });
+});
 
-  test('verificación pública por CVD sin sesión y con DNI enmascarado', async () => {
-    const r = await client().get('/public/verify/URP-9482-TX-2024');
+describe('Flujo en vivo del proyecto (SSE)', () => {
+  test('quien no puede ver el proyecto no puede abrir su canal ni su línea de tiempo (404)', async () => {
+    const c = client();
+    await c.login(COINV);
+    assert.equal((await c.get('/projects/proj-2024-042/timeline')).status, 404);
+    assert.equal((await c.get('/projects/proj-2024-042/live')).status, 404);
+    assert.equal((await client().get('/projects/proj-2023-019/timeline')).status, 401);
+  });
+
+  test('la línea de tiempo no expone nombres ni metadatos', async () => {
+    const c = client();
+    await c.login(PI);
+    const r = await c.get('/projects/proj-2023-019/timeline');
     assert.equal(r.status, 200);
-    assert.equal(r.data.project_code, 'PID-2023-CRH-019');
-    assert.match(r.data.pi_masked_national_id, /^\*\*\*\.\*\*\*\.\d{3}$/);
-    assert.equal((await client().get('/public/verify/NO-EXISTE')).status, 404);
+    assert.ok(r.data.data.length > 0);
+    for (const e of r.data.data) {
+      const expected = e.action === 'PROJECT_STATUS_CHANGED'
+        ? ['action', 'actor_role', 'at', 'from_status', 'id', 'to_status']
+        : ['action', 'actor_role', 'at', 'id'];
+      assert.deepEqual(Object.keys(e).sort(), expected);
+    }
+  });
+
+  test('un avance se transmite en vivo a quien tiene abierto el proyecto', async () => {
+    const watcher = client();
+    await watcher.login(COORD);
+    const ctrl = new AbortController();
+    const res = await fetch(`${base}/projects/proj-2023-019/live`, { headers: { Cookie: watcher.cookie() }, signal: ctrl.signal });
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type'), /text\/event-stream/);
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    const waitFor = async marker => {
+      const deadline = Date.now() + 5000;
+      while (!buffer.includes(marker)) {
+        if (Date.now() > deadline) throw new Error(`No llegó «${marker}». Recibido: ${buffer}`);
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+      }
+    };
+    await waitFor('event: ready');
+
+    const pi = client();
+    await pi.login(PI);
+    assert.equal((await pi.patch('/activities/act-03/progress', { progress: 80 })).status, 200);
+
+    await waitFor('event: progress');
+    const data = JSON.parse(buffer.split('event: progress')[1].split('data: ')[1].split('\n')[0]);
+    assert.equal(data.action, 'ACTIVITY_PROGRESS_UPDATED');
+    assert.equal(data.actor_role, 'researcher');
+    assert.equal(data.actor_name, undefined);
+    ctrl.abort();
+  });
+
+  test('el canal global avisa de los proyectos que el usuario puede ver, y no de los ajenos', async () => {
+    const open = async email => {
+      const u = client();
+      await u.login(email);
+      const ctrl = new AbortController();
+      const res = await fetch(`${base}/live`, { headers: { Cookie: u.cookie() }, signal: ctrl.signal });
+      assert.equal(res.status, 200);
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let pending = null; // una sola lectura en curso: si se abandonara, se perdería su fragmento
+      const read = async ms => {
+        const deadline = Date.now() + ms;
+        while (Date.now() < deadline && !buffer.includes('event: progress')) {
+          pending ||= reader.read();
+          const r = await Promise.race([pending, new Promise(ok => setTimeout(() => ok(null), deadline - Date.now()))]);
+          if (!r) break;
+          pending = null;
+          if (r.done) break;
+          buffer += decoder.decode(r.value, { stream: true });
+        }
+        return buffer;
+      };
+      await read(1500);
+      return { read, ctrl };
+    };
+    const coord = await open(COORD);
+    const other = await open(OTHER_PI);
+    const pi = client();
+    await pi.login(PI);
+    assert.equal((await pi.patch('/activities/act-03/progress', { progress: 85 })).status, 200);
+    try {
+      const seen = await coord.read(5000);
+      assert.match(seen, /"project_id":"proj-2023-019"/);
+      const notSeen = await other.read(800);
+      assert.doesNotMatch(notSeen, /event: progress/);
+    } finally {
+      coord.ctrl.abort();
+      other.ctrl.abort();
+    }
   });
 });

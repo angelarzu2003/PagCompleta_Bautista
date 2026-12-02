@@ -77,7 +77,6 @@ export function canRead(session, p) {
   const { role, userId } = session;
   switch (role) {
     case 'researcher':
-    case 'student_researcher':
       return p.pi_user_id === userId || isMember(p.id, userId);
     case 'committee_member':
       // BR-011: nunca sus propios proyectos; solo los que tiene asignados.
@@ -109,6 +108,16 @@ export function currentVersion(projectId) {
   const v = get('SELECT * FROM project_versions WHERE project_id = ? ORDER BY version_no DESC LIMIT 1', [projectId]);
   if (!v) return undefined;
   return { ...v, specific_objectives: fromJson(v.specific_objectives, []) };
+}
+
+/** Conteo anónimo de evaluaciones del proyecto (lo comparte la barra de proceso con todos los lectores). */
+function reviewProgressOf(projectId) {
+  const rows = all(
+    `SELECT a.due_at, a.has_conflict_of_interest AS coi, e.id AS ev FROM review_assignments a
+     LEFT JOIN evaluations e ON e.assignment_id = a.id WHERE a.project_id = ?`, [projectId]);
+  const active = rows.filter(r => !r.coi);
+  const pending = active.filter(r => !r.ev);
+  return { assigned: active.length, submitted: active.length - pending.length, next_due: pending.map(r => r.due_at).sort()[0] ?? null };
 }
 
 export function serializeProject(p, session, { detail = true } = {}) {
@@ -144,6 +153,8 @@ export function serializeProject(p, session, { detail = true } = {}) {
   };
   if (detail && !maskConfidential) {
     out.current_version = currentVersion(p.id);
+    out.review_progress = reviewProgressOf(p.id);
+    out.coordinators = all(`SELECT full_name FROM users WHERE active = 1 AND roles LIKE '%"research_coordinator"%' ORDER BY full_name`).map(u => u.full_name);
     out.members = all(
       `SELECT m.*, u.full_name, u.email FROM project_members m JOIN users u ON u.id = m.user_id WHERE m.project_id = ? ORDER BY m.joined_at`,
       [p.id]

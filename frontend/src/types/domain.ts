@@ -33,7 +33,6 @@ export type AsyncStatus = 'idle' | 'loading' | 'success' | 'error';
  */
 export type SystemRoleCode =
   | 'researcher'              // Investigador Principal (PI)
-  | 'student_researcher'      // Estudiante Investigador
   | 'research_coordinator'    // Coordinador de Investigación
   | 'committee_member'        // Miembro del Comité Evaluador
   | 'department_coordinator'  // Coordinador de Departamento (solo lectura no confidencial de su depto.)
@@ -46,7 +45,6 @@ export type SystemRoleCode =
  */
 export type ProjectMemberRole =
   | 'co_investigator'
-  | 'student_researcher'
   | 'collaborator';
 
 /** Proveedores de identidad institucionales soportados en el acceso SSO (CON-002) */
@@ -144,7 +142,7 @@ export interface BudgetPhaseBreakdown {
   readonly phase_number: 1 | 2 | 3;
   readonly name: string;
   readonly percentage: number; // Ej. 40%, 40%, 20% (Suma = 100%)
-  readonly amount_pen: number; // Ej. 63000, 63000, 31500 (Suma = 157500.00 PEN)
+  readonly amount_pen: number; // Ej. 63000, 63000, 31500 (suma en MXN)
   readonly amount_usd?: number;
 }
 
@@ -182,6 +180,10 @@ export interface Project {
   resolution_number?: string | null;
   cvd_code?: string | null;
   members?: ProjectMember[];
+  /** Conteo anónimo de la evaluación por pares (FR-015..017). */
+  review_progress?: { assigned: number; submitted: number; next_due: string | null };
+  /** Nombres de la Coordinación de Investigación (quién decide cada paso). */
+  coordinators?: string[];
   status_history?: StatusHistoryEntry[];
   created_at?: ISODateTimeUTC;
   updated_at?: ISODateTimeUTC;
@@ -651,4 +653,14 @@ export interface ApiErrorResponse {
     readonly fields: ApiFieldValidationError[];
   };
   readonly request_id: string;
+}
+
+/** Evento del flujo en vivo de un proyecto (GET /projects/:id/timeline y canal SSE /live). */
+export interface LiveProjectEvent {
+  readonly id: string;
+  readonly action: string;
+  readonly at: ISODateTimeUTC;
+  readonly actor_role: SystemRoleCode | null;
+  readonly from_status?: ProjectStatus | null;
+  readonly to_status?: ProjectStatus | null;
 }

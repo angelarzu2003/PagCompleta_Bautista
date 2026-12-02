@@ -63,7 +63,7 @@ export const PrivacyConsentModal: React.FC<PrivacyConsentModalProps> = ({ isOpen
         <div className="max-h-48 overflow-y-auto p-3 bg-surface-sunken rounded-lg border border-slate-200 text-[11px] space-y-2">
           <p className="font-semibold text-primary">Términos del Tratamiento de Información Académica:</p>
           <p>
-            1. Los datos personales provistos a través del sistema SSO institucional se emplearán exclusivamente para fines de evaluación por pares, emisión de resoluciones rectorales y acreditación institucional.
+            1. Los datos personales provistos a través del sistema SSO institucional se emplearán exclusivamente para fines de evaluación por pares, seguimiento de proyectos y reportes institucionales.
           </p>
           <p>
             2. Queda estrictamente prohibida la suplantación de identidad o el uso compartido de credenciales federadas.

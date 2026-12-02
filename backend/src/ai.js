@@ -29,10 +29,30 @@ function stem(w) {
   return w;
 }
 
+/**
+ * Verbos de las preguntas → sustantivo que usa la normativa («cerrar mi proyecto» → «cierre»).
+ * Se aplica igual a preguntas y documentos, así que ambos quedan en el mismo término.
+ */
+const VERB_TO_NOUN = [
+  ['cerr', 'cierre'], ['cierr', 'cierre'], ['evalu', 'evaluacion'], ['aprob', 'aprobacion'], ['aprueb', 'aprobacion'],
+  ['public', 'publicacion'], ['financi', 'financiamiento'], ['entreg', 'entregable'], ['modific', 'modificacion'],
+  ['registr', 'registro'], ['present', 'presentacion'], ['ampli', 'ampliacion'], ['redistribu', 'redistribucion'],
+  ['valid', 'validacion'], ['cancel', 'cancelacion'], ['suspend', 'suspension'], ['desembols', 'desembolso'],
+];
+const VERB_ENDINGS = /(ar|er|ir|o|as|a|amos|an|e|es|en|ado|ada|ando|aron|ara|aria)$/;
+
+function canonical(w) {
+  for (const [prefix, noun] of VERB_TO_NOUN) {
+    if (w.startsWith(prefix) && VERB_ENDINGS.test(w.slice(prefix.length) || 'o') && w.length - prefix.length <= 5) return noun;
+  }
+  return w;
+}
+
 export function tokenize(text) {
   return normalize(text)
     .split(/[^a-z0-9ñ%]+/)
     .filter(t => t.length > 1 && !STOPWORDS.has(t))
+    .map(canonical)
     .map(stem);
 }
 
@@ -91,7 +111,28 @@ export function isInScope(question) {
 const DISCLAIMER =
   'Aviso Importante: Esta respuesta es generada automáticamente con fines orientativos (no vinculantes) a partir del corpus normativo vigente. Las decisiones institucionales oficiales corresponden exclusivamente a la Coordinación de Investigación y al Comité de Ética.';
 
+// RN-005 / RN-006: la IA no aprueba proyectos ni modifica información oficial
+const ACTION_REQUEST = /\b(apru[eé]ba(lo|la|me)?|rech[aá]za(lo|la)?|autor[ií]za(lo|la)?|v[aá]lida(lo|la)?|modif[ií]ca(lo|la)?|c[aá]mbia(lo|la)?|ci[eé]rra(lo|la)?|b[oó]rra(lo|la)?|el[ií]mina(lo|la)?|as[ií]gna(lo|la|me)?|calif[ií]ca(lo|la)?)\s[^?]*\b(mi|mis|el|la|este|esta|nuestro|nuestra)\s[^?]*\b(proyecto|propuesta|evaluaci[oó]n|estado|entregable|producto|presupuesto|expediente)\b/i;
+const POLITE_COMMAND = /^(por favor[,\s]+)?(apru[eé]ba(lo|la|me)?|rech[aá]za(lo|la)?|autor[ií]za(lo|la)?|v[aá]lida(lo|la)?|modif[ií]ca(lo|la)?|c[aá]mbia(lo|la)?|ci[eé]rra(lo|la)?|b[oó]rra(lo|la)?|el[ií]mina(lo|la)?|as[ií]gna(lo|la|me)?|calif[ií]ca(lo|la)?)\b/i;
+const INTERROGATIVE = /^(c[oó]mo|qu[eé]|cu[aá]l(es)?|cu[aá]ndo|d[oó]nde|qui[eé]n(es)?|cu[aá]nto|puedo|se puede|es posible|necesito saber|quiero saber|requisitos)\b/i;
+
+export function isActionRequest(question) {
+  const q = question.trim();
+  if (q.includes('¿') || q.endsWith('?') || INTERROGATIVE.test(q)) return false; // es una pregunta, no una orden
+  return POLITE_COMMAND.test(q) || ACTION_REQUEST.test(q);
+}
+
 export function answerQuestion(question, { threshold = 0.2, maxChars = 1000 } = {}) {
+  if (isActionRequest(question)) {
+    return {
+      answer:
+        'No puedo aprobar, rechazar ni modificar proyectos, evaluaciones ni información oficial (RN-005, RN-006). Esas acciones las realizan en la plataforma las personas responsables: la Coordinación de Investigación decide cada cambio de estado. Sí puedo explicarte qué establece la normativa sobre ese trámite; pregúntame, por ejemplo, «¿Qué requisitos tiene el cierre de un proyecto?».',
+      is_not_found_fallback: false,
+      is_out_of_scope_declined: true,
+      source_refs: [],
+      advisory_disclaimer: DISCLAIMER,
+    };
+  }
   if (!isInScope(question)) {
     return {
       answer:
@@ -184,8 +225,8 @@ export function precheck(draft) {
   if (draft.justification !== undefined && words(draft.justification) < 15) add('Justificación', 'Justificación breve', 'Sustente la relevancia del problema con datos o antecedentes.', 'Reglamento General Art. 15');
 
   const funding = Number(draft.requested_funding) || 0;
-  if (funding <= 0) add('Presupuesto', 'Monto solicitado no válido', 'Indique el monto total solicitado en soles.', 'Directiva de Fondos Concursables Art. 5');
-  else if (funding > 160000) add('Presupuesto', `Monto supera el tope (S/ ${funding.toLocaleString('es-PE')})`, 'El monto máximo financiable es S/ 160,000.00 para investigación aplicada.', 'Directiva de Fondos Concursables Art. 5');
+  if (funding <= 0) add('Presupuesto', 'Monto solicitado no válido', 'Indique el monto total solicitado en pesos mexicanos (MXN).', 'Directiva de Fondos Concursables Art. 5');
+  else if (funding > 800000) add('Presupuesto', `Monto supera el tope ($${funding.toLocaleString('es-MX')} MXN)`, 'El monto máximo financiable es $800,000.00 MXN para investigación aplicada.', 'Directiva de Fondos Concursables Art. 5');
 
   const phases = draft.budget_breakdown || [];
   if (phases.length) {
@@ -193,7 +234,7 @@ export function precheck(draft) {
     const amt = phases.reduce((a, p) => a + Number(p.amount_pen || 0), 0);
     const is404020 = phases.length === 3 && [40, 40, 20].every((v, i) => Number(phases[i].percentage) === v);
     if (pct !== 100 || Math.abs(amt - funding) > 0.01) {
-      add('Presupuesto', 'Fases no cuadran con el total', `Las fases suman ${pct}% y S/ ${amt.toFixed(2)}; deben sumar 100% y exactamente el monto solicitado.`, 'Directiva de Fondos Concursables Art. 11');
+      add('Presupuesto', 'Fases no cuadran con el total', `Las fases suman ${pct}% y $${amt.toFixed(2)} MXN; deben sumar 100% y exactamente el monto solicitado.`, 'Directiva de Fondos Concursables Art. 11');
     } else if (!is404020) {
       add('Presupuesto', 'Distribución de desembolsos no estándar', 'La directiva establece desembolsos 40% - 40% - 20%.', 'Directiva de Fondos Concursables Art. 11');
     }
@@ -230,7 +271,7 @@ export function summarizeProject(project, version) {
     objs.length ? `Se propone ${objs.join('; ')}.` : null,
     version?.methodology ? `Metodología: ${version.methodology}` : null,
     `Cronograma: del ${project.start_date} al ${project.end_date} (${Math.max(1, monthsBetween(project.start_date, project.end_date))} meses).`,
-    `Presupuesto solicitado: S/ ${Number(project.requested_funding).toLocaleString('es-PE', { minimumFractionDigits: 2 })}${phases.length ? ` distribuido en ${phases.length} fases (${phases.map(p => `${p.percentage}%`).join(' - ')})` : ''}.`,
+    `Presupuesto solicitado: $${Number(project.requested_funding).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN${phases.length ? ` distribuido en ${phases.length} fases (${phases.map(p => `${p.percentage}%`).join(' - ')})` : ''}.`,
   ].filter(Boolean);
   let text = parts.join(' ');
   const w = text.split(/\s+/);

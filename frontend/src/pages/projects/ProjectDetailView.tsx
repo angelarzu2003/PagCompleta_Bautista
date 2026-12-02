@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -21,7 +21,11 @@ import {
   ReviewAssignment,
   ProjectStatus,
 } from '../../types/domain';
-import { formatCurrencyPEN, formatCurrencyUSD, formatDate, formatDateTime } from '../../utils/formatters';
+import { formatCurrencyMXN, formatDate, formatDateTime } from '../../utils/formatters';
+import { STATUS_LABELS, ProjectTab, defaultTabFor, tabAvailability } from '../../utils/projectProcess';
+import { ProjectProcessBar } from '../../components/project/ProjectProcessBar';
+import { TeamManager, RemoveMemberButton } from '../../components/project/TeamManager';
+import { ActivityForm } from '../../components/project/ActivityForm';
 import {
   FolderKanban,
   Users,
@@ -38,20 +42,6 @@ import {
   XCircle,
   Send,
 } from 'lucide-react';
-
-const STATUS_LABELS: Record<string, string> = {
-  Draft: 'Borrador',
-  Submitted: 'Enviado',
-  'Under review': 'En evaluación',
-  Approved: 'Aprobado',
-  Rejected: 'Rechazado',
-  'Changes requested': 'Requiere subsanación',
-  'In progress': 'En ejecución',
-  Suspended: 'Suspendido',
-  'Closure requested': 'Cierre solicitado',
-  Closed: 'Cerrado',
-  Cancelled: 'Cancelado',
-};
 
 /** Transiciones que puede ejecutar la Coordinación desde cada estado (espejo de la máquina del servidor). */
 const COORD_TRANSITIONS: Partial<Record<ProjectStatus, ProjectStatus[]>> = {
@@ -71,7 +61,6 @@ const RECOMMENDATION_LABELS: Record<string, string> = {
 
 const MEMBER_ROLE_LABELS: Record<string, string> = {
   co_investigator: 'Coinvestigador(a)',
-  student_researcher: 'Estudiante Investigador',
   collaborator: 'Colaborador(a)',
 };
 
@@ -80,7 +69,9 @@ export const ProjectDetailView: React.FC = () => {
   const [projectId, setProjectId] = useState<string | null>(getProjectIdFromHash());
   const [project, setProject] = useState<Project | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'resumen' | 'equipo' | 'evaluaciones' | 'plan' | 'archivos' | 'productos' | 'historial'>('plan');
+  const [activeTab, setActiveTab] = useState<ProjectTab>('resumen');
+  /** Proyecto y estado para los que ya se eligió la pestaña inicial (no se cambia al recargar el mismo estado). */
+  const tabChosenFor = useRef<string | null>(null);
 
   // Actividades y entregables
   const [activities, setActivities] = useState<Activity[]>([]);
@@ -120,7 +111,10 @@ export const ProjectDetailView: React.FC = () => {
   const selectedActivity = activities.find(a => a.id === selectedActivityId) || null;
   const isPI = Boolean(project && user && project.pi_user_id === user.id);
   const isTeam = isPI || Boolean(project?.members?.some(m => m.user_id === user?.id && !m.left_at));
-  const canEditProgress = isTeam && project?.status === 'In progress';
+  // Tabla 8.3: el PI avanza cualquier actividad; el estudiante, solo las que tiene asignadas
+  const canEditProgress = Boolean(selectedActivity && project?.status === 'In progress' && (isPI || selectedActivity.responsible_user_id === user?.id));
+  const canManagePlan = isPI && (project?.status === 'Approved' || project?.status === 'In progress');
+  const canManageTeam = isPI && ['Draft', 'Changes requested', 'Approved', 'In progress'].includes(project?.status ?? '');
 
   // Resolver el proyecto a mostrar: el del hash o, si no hay, el primero visible para el rol
   useEffect(() => {
@@ -166,7 +160,12 @@ export const ProjectDetailView: React.FC = () => {
         if (pick) setActivityProgressInput(pick.progress);
         return pick?.id ?? null;
       });
-      if (!acts.length) setActiveTab(t => (t === 'plan' ? 'resumen' : t));
+      // Pestaña inicial según la fase del proyecto (solo al abrirlo o cuando cambia de estado)
+      const tabKey = `${p.id}:${p.status}`;
+      if (tabChosenFor.current !== tabKey) {
+        tabChosenFor.current = tabKey;
+        setActiveTab(defaultTabFor(p.status, { hasEvaluations: evals.length > 0, hasActivities: acts.length > 0 }));
+      }
     } catch (err: any) {
       setProject(null);
       setLoadError(err.message);
@@ -298,7 +297,8 @@ export const ProjectDetailView: React.FC = () => {
           : await api.transitionProject(project.id, to, justification, project.row_version);
       setProject(updated);
       setIsDecisionModalOpen(false);
-      setClosureChecklist(await api.getClosureChecklist(project.id));
+      // Recarga el expediente completo: trae el historial y elige la pestaña de la nueva fase
+      await loadAll(project.id);
       alert(`Estado actualizado: ${STATUS_LABELS[updated.status] || updated.status}.`);
     } catch (err: any) {
       alert(err.fields?.[0]?.message || err.message);
@@ -393,6 +393,28 @@ export const ProjectDetailView: React.FC = () => {
   const proposalHash = documents.find(d => d.type === 'proposal')?.versions.slice(-1)[0]?.sha256;
   const coordOptions = COORD_TRANSITIONS[project.status] || [];
 
+  // FR-017: resumen de la evaluación por pares para la decisión de la Coordinación
+  const DECISION_REC: Partial<Record<ProjectStatus, string>> = { Approved: 'approve', Rejected: 'reject', 'Changes requested': 'request_changes' };
+  const activeReviews = evaluations.filter(e => !e.has_conflict_of_interest);
+  const doneReviews = activeReviews.filter(e => e.evaluation);
+  const pendingReviews = activeReviews.filter(e => !e.evaluation);
+  const reviewsOverdue = pendingReviews.length > 0 && pendingReviews.every(e => new Date(e.due_at).getTime() < Date.now());
+  const recCount = (r: string) => doneReviews.filter(e => e.evaluation?.recommendation === r).length;
+  const recTotals = [['approve', recCount('approve')], ['request_changes', recCount('request_changes')], ['reject', recCount('reject')]] as const;
+  const sortedRecs = [...recTotals].sort((a, b) => b[1] - a[1]);
+  const majorityRec = sortedRecs[0][1] > sortedRecs[1][1] && sortedRecs[0][1] > doneReviews.length / 2 ? sortedRecs[0][0] : null;
+  const isPeerDecision = project.status === 'Under review' && Boolean(decisionTarget && DECISION_REC[decisionTarget as ProjectStatus]);
+  const reviewBlock = !isPeerDecision
+    ? null
+    : !doneReviews.length
+      ? 'Aún no hay evaluaciones registradas. Asigna evaluadores y espera su dictamen (FR-017).'
+      : pendingReviews.length && !reviewsOverdue
+        ? `Faltan ${pendingReviews.length} evaluación(es) y el plazo no ha vencido. Podrás decidir cuando lleguen todas o venza el plazo (FR-017).`
+        : null;
+  const contradictsMajority = isPeerDecision && majorityRec !== null && DECISION_REC[decisionTarget as ProjectStatus] !== majorityRec;
+  const minJustification = contradictsMajority ? 40 : 5;
+  const avgScore = doneReviews.length ? Math.round((doneReviews.reduce((a, e) => a + (e.evaluation?.total_score || 0), 0) / doneReviews.length) * 10) / 10 : null;
+
   return (
     <div className="space-y-8">
       {/* Encabezado del Expediente Maestro */}
@@ -457,9 +479,21 @@ export const ProjectDetailView: React.FC = () => {
         </div>
       </div>
 
+      {/* Barra de proceso: fase actual, a quién le toca y qué le corresponde al rol activo */}
+      <ProjectProcessBar
+        project={project}
+        activeRole={activeRole}
+        isPI={isPI}
+        isTeam={isTeam}
+        evaluations={evaluations}
+        observations={observations}
+        closureChecklist={closureChecklist}
+        liveHref={`#/flujo?proyecto=${encodeURIComponent(project.id)}`}
+      />
+
       {/* Navegación por las 7 Pestañas Oficiales de BASE.md (Sección 5.1 Pantalla 4) */}
-      <div className="border-b border-slate-200 flex items-center gap-1 overflow-x-auto text-xs font-semibold">
-        {[
+      <div role="tablist" className="border-b border-slate-200 flex items-center gap-1 overflow-x-auto text-xs font-semibold">
+        {([
           { key: 'resumen', label: '1. Resumen y Subsanación', icon: FolderKanban },
           { key: 'equipo', label: '2. Equipo', icon: Users },
           { key: 'evaluaciones', label: '3. Evaluaciones', icon: ClipboardCheck },
@@ -467,20 +501,32 @@ export const ProjectDetailView: React.FC = () => {
           { key: 'archivos', label: '5. Archivos', icon: Files },
           { key: 'productos', label: '6. Productos Científicos', icon: Award },
           { key: 'historial', label: '7. Historial y Cierre', icon: History },
-        ].map(tab => {
+        ] as { key: ProjectTab; label: string; icon: typeof History }[]).map(tab => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.key;
+          const avail = tabAvailability(tab.key, project.status, { evaluations: evaluations.length, products: products.length });
           return (
             <button
               type="button"
+              role="tab"
               key={tab.key}
-              onClick={() => setActiveTab(tab.key as any)}
+              aria-selected={isActive}
+              disabled={!avail.available}
+              title={avail.hint}
+              onClick={() => setActiveTab(tab.key)}
               className={`flex items-center gap-2 py-3 px-4 border-b-2 whitespace-nowrap transition-colors ${
-                isActive ? 'border-secondary text-secondary font-bold bg-white' : 'border-transparent text-slate-500 hover:text-primary hover:border-slate-300'
+                !avail.available
+                  ? 'border-transparent text-slate-300 cursor-not-allowed'
+                  : isActive
+                    ? 'border-secondary text-secondary font-bold bg-white'
+                    : 'border-transparent text-slate-500 hover:text-primary hover:border-slate-300'
               }`}
             >
               <Icon className="w-4 h-4" />
-              <span>{tab.label}</span>
+              <span className="flex flex-col items-start leading-tight">
+                <span>{tab.label}</span>
+                {avail.hint && <span className="text-[10px] font-medium text-slate-400">{avail.hint}</span>}
+              </span>
             </button>
           );
         })}
@@ -492,8 +538,7 @@ export const ProjectDetailView: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
             <Card padding="p-6">
               <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">Presupuesto Solicitado</span>
-              <span className="text-xl font-bold text-primary font-mono tabular-nums block mt-1">{formatCurrencyPEN(project.requested_funding)}</span>
-              <span className="text-[11px] text-slate-400 font-mono mt-0.5 block">{formatCurrencyUSD(project.requested_funding / 3.75)} USD (T.C. 3.75)</span>
+              <span className="text-xl font-bold text-primary font-mono tabular-nums block mt-1">{formatCurrencyMXN(project.requested_funding)}</span>
             </Card>
             {phases.map(ph => {
               const st = phaseStatus(ph.phase_number);
@@ -502,7 +547,7 @@ export const ProjectDetailView: React.FC = () => {
                   <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block line-clamp-2">
                     {ph.name} ({ph.percentage}%)
                   </span>
-                  <span className="text-lg font-bold text-primary font-mono tabular-nums block mt-1">{formatCurrencyPEN(ph.amount_pen)}</span>
+                  <span className="text-lg font-bold text-primary font-mono tabular-nums block mt-1">{formatCurrencyMXN(ph.amount_pen)}</span>
                   <span className={`text-[11px] font-medium block ${st.cls}`}>{st.label}</span>
                 </Card>
               );
@@ -525,8 +570,9 @@ export const ProjectDetailView: React.FC = () => {
               columns={activityColumns}
               data={activities}
               keyExtractor={a => a.id}
-              emptyMessage="El plan de trabajo se registra cuando el proyecto entra en ejecución."
+              emptyMessage={canManagePlan ? 'Aún no hay actividades: agrega la primera abajo.' : 'El Investigador Principal define el plan de trabajo cuando el proyecto es aprobado.'}
             />
+            {canManagePlan && <ActivityForm project={project} activities={activities} onCreated={() => loadAll(project.id)} />}
           </div>
 
           {selectedActivity && (
@@ -562,7 +608,7 @@ export const ProjectDetailView: React.FC = () => {
                 />
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-[11px] text-slate-500">
-                    {canEditProgress ? 'El cambio se registra en la bitácora y recalcula el avance ponderado.' : 'Solo el equipo del proyecto puede registrar avances mientras está en ejecución.'}
+                    {canEditProgress ? 'El cambio se registra en la bitácora y recalcula el avance ponderado.' : 'Solo el responsable de esta actividad (o el Investigador Principal) puede registrar avances mientras el proyecto está en ejecución.'}
                   </span>
                   {canEditProgress && (
                     <Button
@@ -597,7 +643,7 @@ export const ProjectDetailView: React.FC = () => {
                         <p className="text-[11px] text-slate-400 font-mono">Vence: {formatDate(deliv.due_date)}</p>
                       </div>
 
-                      {(deliv.status === 'Pending' || deliv.status === 'Overdue') && isTeam ? (
+                      {(deliv.status === 'Pending' || deliv.status === 'Overdue') && canEditProgress ? (
                         <Button
                           type="button"
                           variant="secondary"
@@ -741,11 +787,19 @@ export const ProjectDetailView: React.FC = () => {
                     {m.left_at && ` • Retirado el ${formatDate(m.left_at)}`}
                   </p>
                 </div>
-                {m.left_at ? <span className="text-[11px] font-mono">left_at registrado</span> : <Badge variant="info" size="sm">Miembro Activo</Badge>}
+                {m.left_at ? (
+                  <span className="text-[11px] font-mono">Retirado</span>
+                ) : (
+                  <span className="flex items-center gap-3">
+                    <Badge variant="info" size="sm">Miembro Activo</Badge>
+                    {canManageTeam && <RemoveMemberButton projectId={project.id} userId={m.user_id} name={m.full_name} onChanged={() => loadAll(project.id)} />}
+                  </span>
+                )}
               </div>
             ))}
             {(project.members || []).length === 0 && <p className="py-3 text-xs text-slate-400">El proyecto no registra miembros adicionales.</p>}
           </div>
+          {canManageTeam && <TeamManager project={project} onChanged={() => loadAll(project.id)} />}
         </Card>
       )}
 
@@ -850,7 +904,7 @@ export const ProjectDetailView: React.FC = () => {
               <h2 className="text-base font-bold text-primary">Productos Científicos Registrados (FR-030)</h2>
               <p className="text-xs text-slate-500">Regla BR-013: Solo los productos con validación formal de Coordinación se contabilizan en indicadores.</p>
             </div>
-            {isTeam && (activeRole === 'researcher' || activeRole === 'student_researcher') && (
+            {isPI && activeRole === 'researcher' && (
               <Button type="button" variant="primary" onClick={() => setIsNewProductModalOpen(true)} icon={<Plus className="w-4 h-4" />}>
                 Registrar Nuevo Producto
               </Button>
@@ -1052,7 +1106,7 @@ export const ProjectDetailView: React.FC = () => {
               type="button"
               variant="primary"
               isLoading={isDeciding}
-              disabled={!decisionTarget || decisionJustification.trim().length < 5}
+              disabled={!decisionTarget || Boolean(reviewBlock) || decisionJustification.trim().length < minJustification}
               onClick={() => decisionTarget && handleTransition(decisionTarget, decisionJustification)}
             >
               Registrar Decisión
@@ -1061,21 +1115,46 @@ export const ProjectDetailView: React.FC = () => {
         }
       >
         <div className="space-y-3 text-xs">
-          <div className="space-y-1">
-            <label htmlFor="decision-target" className="font-semibold text-primary block">Nuevo estado *</label>
-            <select
-              id="decision-target"
-              value={decisionTarget}
-              onChange={e => setDecisionTarget(e.target.value as ProjectStatus)}
-              className="w-full p-2 bg-surface-sunken border border-slate-200 rounded-md"
-            >
-              {(decisionTarget === 'Closed' && !coordOptions.includes('Closed') ? ['Closed' as ProjectStatus] : coordOptions).map(s => (
-                <option key={s} value={s}>
-                  {STATUS_LABELS[s] || s}
-                </option>
-              ))}
-            </select>
-          </div>
+          {project.status === 'Under review' && (
+            <div className="rounded-component border border-slate-200 bg-surface-sunken p-3 space-y-1.5">
+              <p className="font-semibold text-primary">
+                Evaluaciones: {doneReviews.length} de {activeReviews.length} entregadas
+                {avgScore !== null && <span className="font-normal text-slate-500"> · promedio {avgScore}/100</span>}
+              </p>
+              <p className="text-slate-600">
+                Aprobar: <strong>{recCount('approve')}</strong> · Pedir cambios: <strong>{recCount('request_changes')}</strong> · Rechazar: <strong>{recCount('reject')}</strong>
+              </p>
+              {pendingReviews.length > 0 && (
+                <p className="text-slate-500">
+                  Pendientes: {pendingReviews.map(e => e.reviewer_alias).join(', ')}
+                  {reviewsOverdue ? ' (plazo vencido)' : ''}
+                </p>
+              )}
+            </div>
+          )}
+          <fieldset className="space-y-1.5">
+            <legend className="font-semibold text-primary mb-1">Nuevo estado *</legend>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {(decisionTarget === 'Closed' && !coordOptions.includes('Closed') ? ['Closed' as ProjectStatus] : coordOptions).map(s => {
+                const on = decisionTarget === s;
+                return (
+                  <label
+                    key={s}
+                    className={`rounded-component border-2 px-2.5 py-2 cursor-pointer text-center font-semibold transition-colors ${on ? 'border-secondary bg-secondary-light text-primary' : 'border-slate-200 text-slate-600 hover:border-slate-300'}`}
+                  >
+                    <input type="radio" name="decision-target" value={s} checked={on} onChange={() => setDecisionTarget(s)} className="sr-only" />
+                    {STATUS_LABELS[s] || s}
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+          {reviewBlock && <p className="text-amber-800 bg-amber-50 p-2 rounded-md border border-amber-200">{reviewBlock}</p>}
+          {contradictsMajority && !reviewBlock && (
+            <p className="text-amber-800 bg-amber-50 p-2 rounded-md border border-amber-200">
+              Tu decisión se aparta de lo que recomendó la mayoría de los evaluadores. Explica el motivo (mínimo 40 caracteres).
+            </p>
+          )}
           <div className="space-y-1">
             <label htmlFor="decision-just" className="font-semibold text-primary block">Justificación obligatoria *</label>
             <textarea
@@ -1083,7 +1162,7 @@ export const ProjectDetailView: React.FC = () => {
               rows={4}
               value={decisionJustification}
               onChange={e => setDecisionJustification(e.target.value)}
-              placeholder="Fundamente la decisión (mínimo 5 caracteres)…"
+              placeholder={`Fundamente la decisión (mínimo ${minJustification} caracteres)…`}
               className="w-full p-2 bg-surface-sunken border border-slate-200 rounded-md"
             />
           </div>

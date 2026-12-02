@@ -64,7 +64,6 @@ export const Badge: React.FC<BadgeProps> = ({
   } else if (role) {
     const roleLabels: Record<SystemRoleCode, string> = {
       researcher: 'Investigador Principal',
-      student_researcher: 'Estudiante Investigador',
       research_coordinator: 'Coordinador de Investigación',
       committee_member: 'Comité Evaluador',
       department_coordinator: 'Coord. Departamento',

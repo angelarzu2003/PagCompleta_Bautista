@@ -6,7 +6,7 @@ import { Badge } from '../../components/ui/Badge';
 import { DataTable, Column } from '../../components/ui/DataTable';
 import { api } from '../../api/client';
 import { Project, Activity, Deliverable, ResearchProduct } from '../../types/domain';
-import { formatCurrencyPEN, formatDate } from '../../utils/formatters';
+import { formatCurrencyMXN, formatDate } from '../../utils/formatters';
 import {
   FolderKanban,
   Coins,
@@ -216,10 +216,10 @@ export const DashboardView: React.FC = () => {
           </div>
           <div className="mt-3">
             <span className="text-xl sm:text-2xl font-bold text-primary font-mono tabular-nums">
-              {formatCurrencyPEN(totalBudget)}
+              {formatCurrencyMXN(totalBudget)}
             </span>
             <span className="text-xs text-slate-500 font-medium block mt-1">
-              Adjudicado / en ejecución: {formatCurrencyPEN(fundedBudget)}
+              Adjudicado / en ejecución: {formatCurrencyMXN(fundedBudget)}
             </span>
           </div>
         </Card>
@@ -305,7 +305,7 @@ export const DashboardView: React.FC = () => {
                   <div>
                     <span className="text-slate-400 block text-[11px]">Presupuesto:</span>
                     <span className="font-mono font-semibold text-primary tabular-nums block">
-                      {formatCurrencyPEN(proj.requested_funding)}
+                      {formatCurrencyMXN(proj.requested_funding)}
                     </span>
                   </div>
                   <div>

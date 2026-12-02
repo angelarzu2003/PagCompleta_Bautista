@@ -205,6 +205,49 @@ export function closureChecklist(projectId) {
   };
 }
 
+// Decisión de la Coordinación ↔ recomendación de los evaluadores
+const DECISIONS = { Approved: 'approve', Rejected: 'reject', 'Changes requested': 'request_changes' };
+
+/** Estado de la evaluación por pares de un proyecto (sin revelar quién evaluó). */
+export function reviewProgress(projectId) {
+  const rows = all(
+    `SELECT a.due_at, a.has_conflict_of_interest AS coi, e.recommendation, e.total_score
+     FROM review_assignments a LEFT JOIN evaluations e ON e.assignment_id = a.id WHERE a.project_id = ?`,
+    [projectId]
+  );
+  const active = rows.filter(r => !r.coi);
+  const done = active.filter(r => r.recommendation);
+  const pending = active.filter(r => !r.recommendation);
+  const count = rec => done.filter(r => r.recommendation === rec).length;
+  return {
+    assigned: active.length,
+    submitted: done.length,
+    conflicts: rows.length - active.length,
+    next_due: pending.map(r => r.due_at).sort()[0] ?? null,
+    overdue: pending.length > 0 && pending.every(r => Date.parse(r.due_at) < Date.now()),
+    recommendations: { approve: count('approve'), request_changes: count('request_changes'), reject: count('reject') },
+    average_score: done.length ? Math.round((done.reduce((a, r) => a + r.total_score, 0) / done.length) * 10) / 10 : null,
+  };
+}
+
+function checkReviewsBeforeDecision(p, to, just) {
+  const r = reviewProgress(p.id);
+  if (!r.submitted) {
+    throw errors.invalid('Aún no hay evaluaciones registradas. Asigne evaluadores del Comité y espere su dictamen (FR-017).');
+  }
+  const pending = r.assigned - r.submitted;
+  if (pending > 0 && !r.overdue) {
+    throw errors.invalid(`Faltan ${pending} evaluación(es) asignada(s) y el plazo aún no vence. Podrá decidir cuando estén todas o venza el plazo (FR-017).`);
+  }
+  // Si la decisión contradice a la mayoría, la justificación debe explicarlo
+  const top = Object.entries(r.recommendations).sort((a, b) => b[1] - a[1]);
+  const majority = top[0][1] > top[1][1] && top[0][1] > r.submitted / 2 ? top[0][0] : null;
+  if (majority && majority !== DECISIONS[to] && just.length < 40) {
+    throw errors.invalid('Su decisión se aparta de lo que recomendó la mayoría de los evaluadores. Explique el motivo en la justificación (mínimo 40 caracteres).',
+      [{ field: 'justification', message: 'Explique por qué se aparta de la mayoría.' }]);
+  }
+}
+
 function doTransition(s, p, to, justification, expectedVersion) {
   const allowed = TRANSITIONS[p.status]?.[to];
   if (!allowed) throw errors.invalid(`Transición no permitida: "${p.status}" → "${to}".`);
@@ -223,6 +266,7 @@ function doTransition(s, p, to, justification, expectedVersion) {
     const pending = get('SELECT COUNT(*) AS n FROM observations WHERE project_id = ? AND resolved = 0', [p.id]).n;
     if (pending) throw errors.invalid(`Quedan ${pending} observación(es) sin subsanar.`);
   }
+  if (p.status === 'Under review' && DECISIONS[to]) checkReviewsBeforeDecision(p, to, just);
   if (to === 'Closed') {
     const c = closureChecklist(p.id);
     if (!c.can_approve_closure) throw errors.invalid('No se puede aprobar el cierre: el checklist BR-006 está incompleto.');
@@ -299,6 +343,112 @@ function recomputeProgress(projectId) {
   );
 }
 
+// ===========================================================================
+// EQUIPO DEL PROYECTO (FR-011, BR-001, BR-012)
+// ===========================================================================
+const PROJECT_ROLES = ['co_investigator', 'collaborator'];
+const TEAM_EDITABLE = ['Draft', 'Changes requested', 'Approved', 'In progress'];
+
+router.post('/projects/:id/members', (req, res) => {
+  const s = req.session;
+  const p = loadProject(s, req.params.id);
+  if (!isOwner(s, p)) throw errors.forbidden('Solo el Investigador Principal puede gestionar el equipo (FR-011).');
+  if (!TEAM_EDITABLE.includes(p.status)) throw errors.invalid(`El equipo no se puede modificar en estado "${p.status}".`);
+  const role = req.body?.project_role;
+  if (!PROJECT_ROLES.includes(role)) throw errors.invalid('Rol de proyecto inválido (coinvestigador o colaborador).');
+  const u = get('SELECT * FROM users WHERE id = ? AND active = 1', [req.body?.user_id]);
+  if (!u) throw errors.invalid('El usuario no existe o está inactivo.');
+  if (u.id === p.pi_user_id) throw errors.invalid('El Investigador Principal ya es parte del proyecto (BR-001).');
+  const roles = fromJson(u.roles, []);
+  if (!roles.includes('researcher')) throw errors.invalid('Coinvestigadores y colaboradores deben ser investigadores.');
+  if (get('SELECT 1 AS x FROM review_assignments WHERE project_id = ? AND reviewer_id = ?', [p.id, u.id])) throw errors.invalid('Conflicto de interés: es evaluador de este proyecto (BR-011).');
+  if (get('SELECT 1 AS x FROM project_members WHERE project_id = ? AND user_id = ? AND left_at IS NULL', [p.id, u.id])) throw errors.conflict('El usuario ya es miembro del proyecto.');
+  transaction(() => {
+    run('INSERT INTO project_members (id, project_id, user_id, project_role, joined_at, left_at) VALUES (?,?,?,?,?,NULL)', [newId('mem'), p.id, u.id, role, nowIso()]);
+    audit(s, 'PROJECT_MEMBER_ADDED', 'project', p.id, { user_id: u.id, project_role: role });
+    notify(u.id, { kind: 'status_changed', title: `Fue vinculado al proyecto ${p.code}`, message: `${s.fullName} lo agregó al equipo del proyecto "${p.title}".`, project_id: p.id, dedupe_key: `${p.id}-member-${u.id}-${nowIso()}` });
+  });
+  res.status(201).json(serializeProject(loadProject(s, p.id), s));
+});
+
+// Usuarios que el PI puede sumar al equipo (sin exponer la lista completa de usuarios)
+router.get('/projects/:id/member-candidates', (req, res) => {
+  const s = req.session;
+  const p = loadProject(s, req.params.id);
+  if (!isOwner(s, p)) throw errors.forbidden();
+  const taken = new Set([p.pi_user_id,
+    ...all('SELECT user_id FROM project_members WHERE project_id = ? AND left_at IS NULL', [p.id]).map(r => r.user_id),
+    ...all('SELECT reviewer_id FROM review_assignments WHERE project_id = ?', [p.id]).map(r => r.reviewer_id)]);
+  const out = all('SELECT id, full_name, roles, department_id FROM users WHERE active = 1 ORDER BY full_name')
+    .filter(u => !taken.has(u.id))
+    .map(u => ({ id: u.id, full_name: u.full_name, department_id: u.department_id, roles: fromJson(u.roles, []) }))
+    .filter(u => u.roles.includes('researcher'));
+  res.json(out);
+});
+
+router.delete('/projects/:id/members/:userId', (req, res) => {
+  const s = req.session;
+  const p = loadProject(s, req.params.id);
+  if (!isOwner(s, p)) throw errors.forbidden('Solo el Investigador Principal puede gestionar el equipo (FR-011).');
+  if (!TEAM_EDITABLE.includes(p.status)) throw errors.invalid(`El equipo no se puede modificar en estado "${p.status}".`);
+  if (get('SELECT 1 AS x FROM activities WHERE project_id = ? AND responsible_user_id = ? AND progress < 100', [p.id, req.params.userId])) {
+    throw errors.invalid('El miembro es responsable de actividades pendientes; reasígnelas antes de retirarlo.');
+  }
+  // El historial se conserva: solo se marca la fecha de salida (FR-011)
+  const changed = run('UPDATE project_members SET left_at = ? WHERE project_id = ? AND user_id = ? AND left_at IS NULL', [nowIso(), p.id, req.params.userId]);
+  if (!changed) throw errors.notFound('El usuario no es miembro activo del proyecto.');
+  audit(s, 'PROJECT_MEMBER_REMOVED', 'project', p.id, { user_id: req.params.userId });
+  res.json(serializeProject(loadProject(s, p.id), s));
+});
+
+// ===========================================================================
+// PLAN DE TRABAJO (FR-020): lo define el Investigador Principal
+// ===========================================================================
+const isDate = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && !Number.isNaN(Date.parse(v));
+
+router.post('/projects/:id/activities', (req, res) => {
+  const s = req.session;
+  const p = loadProject(s, req.params.id);
+  if (!isOwner(s, p)) throw errors.forbidden('Solo el Investigador Principal define el plan de trabajo (FR-020).');
+  if (!['Approved', 'In progress'].includes(p.status)) throw errors.invalid('El plan de trabajo se define cuando el proyecto está Aprobado o En ejecución.');
+  const d = req.body || {};
+  const fields = [];
+  const name = cleanText(d.name, 200);
+  if (name.length < 3) fields.push({ field: 'name', message: 'El nombre de la actividad es obligatorio.' });
+  const responsible = d.responsible_user_id || s.userId;
+  if (responsible !== p.pi_user_id && !get('SELECT 1 AS x FROM project_members WHERE project_id = ? AND user_id = ? AND left_at IS NULL', [p.id, responsible])) {
+    fields.push({ field: 'responsible_user_id', message: 'El responsable debe ser el Investigador Principal o un miembro del equipo.' });
+  }
+  if (!isDate(d.start_date)) fields.push({ field: 'start_date', message: 'Fecha de inicio inválida.' });
+  if (!isDate(d.due_date) || d.due_date < d.start_date) fields.push({ field: 'due_date', message: 'La fecha límite debe ser posterior al inicio.' });
+  const weight = Number(d.weight);
+  if (!Number.isFinite(weight) || weight <= 0 || weight > 100) fields.push({ field: 'weight', message: 'El peso debe estar entre 1 y 100.' });
+  const used = get('SELECT COALESCE(SUM(weight), 0) AS w FROM activities WHERE project_id = ?', [p.id]).w;
+  if (used + weight > 100) fields.push({ field: 'weight', message: `La suma de pesos no puede pasar de 100 (ya asignado: ${used}).` });
+  const delivs = (Array.isArray(d.deliverables) ? d.deliverables : [])
+    .map(x => ({ name: cleanText(x?.name, 200), due_date: x?.due_date || d.due_date }))
+    .filter(x => x.name);
+  if (delivs.some(x => !isDate(x.due_date))) fields.push({ field: 'deliverables', message: 'Cada entregable necesita una fecha válida.' });
+  if (fields.length) throw errors.invalid('Error de validación en la actividad.', fields);
+
+  const id = newId('act');
+  transaction(() => {
+    const order = get('SELECT COUNT(*) AS n FROM activities WHERE project_id = ?', [p.id]).n;
+    run(`INSERT INTO activities (id, project_id, name, description, responsible_user_id, weight, weighting_rule_version, progress, start_date, due_date, sort_order)
+         VALUES (?,?,?,?,?,?,?,0,?,?,?)`,
+      [id, p.id, name, cleanText(d.description, 2000), responsible, weight, 'OI-007 v1 (pesos explícitos)', d.start_date, d.due_date, order]);
+    const base = get('SELECT COUNT(*) AS n FROM deliverables dl JOIN activities a ON a.id = dl.activity_id WHERE a.project_id = ?', [p.id]).n;
+    delivs.forEach((x, i) => run(`INSERT INTO deliverables (id, activity_id, code, name, description, due_date, status, evidence_document_ids) VALUES (?,?,?,?,NULL,?,'Pending','[]')`,
+      [newId('dlv'), id, `E-${String(base + i + 1).padStart(2, '0')}`, x.name, x.due_date]));
+    recomputeProgress(p.id);
+    audit(s, 'ACTIVITY_CREATED', 'activity', id, { project_id: p.id, name, responsible_user_id: responsible, weight });
+    if (responsible !== s.userId) {
+      notify(responsible, { kind: 'status_changed', title: 'Nueva actividad asignada', message: `Se le asignó "${name}" en el proyecto ${p.code}.`, project_id: p.id, dedupe_key: `${id}-assigned` });
+    }
+  });
+  res.status(201).json(listActivities(p.id).find(a => a.id === id));
+});
+
 router.patch('/activities/:id/progress', (req, res) => {
   const s = req.session;
   const act = get('SELECT * FROM activities WHERE id = ?', [req.params.id]);
@@ -306,6 +456,7 @@ router.patch('/activities/:id/progress', (req, res) => {
   const p = loadProject(s, act.project_id);
   if (!isTeam(s, p)) throw errors.forbidden('Solo el equipo del proyecto puede registrar avances.');
   if (!['In progress'].includes(p.status)) throw errors.invalid('Solo se registran avances en proyectos en ejecución.');
+  if (!isOwner(s, p) && act.responsible_user_id !== s.userId) throw errors.forbidden('Solo puede registrar avance en las actividades que tiene asignadas (Tabla 8.3).');
   const progress = Number(req.body?.progress);
   if (!Number.isFinite(progress) || progress < 0 || progress > 100) throw errors.invalid('El avance debe ser un número entre 0 y 100.');
   transaction(() => {
@@ -325,6 +476,8 @@ router.post('/deliverables/:id/submit', (req, res) => {
   if (!d) throw errors.notFound('Entregable no encontrado.');
   const p = loadProject(s, d.project_id);
   if (!isTeam(s, p)) throw errors.forbidden('Solo el equipo del proyecto puede enviar entregables.');
+  const owner = get('SELECT responsible_user_id FROM activities WHERE id = ?', [d.activity_id]);
+  if (!isOwner(s, p) && owner?.responsible_user_id !== s.userId) throw errors.forbidden('Solo puede enviar entregables de las actividades que tiene asignadas.');
   const ids = Array.isArray(req.body?.evidence_document_ids) ? req.body.evidence_document_ids : [];
   // FR-022: al menos un documento probatorio que exista y pertenezca al proyecto
   const valid = ids.filter(id => get('SELECT 1 AS x FROM documents WHERE id = ? AND project_id = ? AND obsolete_reason IS NULL', [id, p.id]));
@@ -655,79 +808,6 @@ router.post('/reviews/assignments/:id/conflict', requirePermission('evaluate_pro
     notify(c, { kind: 'reviewer_comment', title: 'Inhibición de revisor', message: `${a.reviewer_alias} declaró conflicto de interés. Se requiere reasignar.`, project_id: a.project_id, dedupe_key: `${a.id}-conflict` });
   }
   res.json(serializeAssignment(get('SELECT * FROM review_assignments WHERE id = ?', [a.id])));
-});
-
-// ===========================================================================
-// DICTAMEN COLEGIADO (V08)
-// ===========================================================================
-function serializeSession(cs, s) {
-  const p = get('SELECT * FROM projects WHERE id = ?', [cs.project_id]);
-  const votes = all('SELECT * FROM committee_votes WHERE session_id = ? ORDER BY sort_order', [cs.id]);
-  const observations = all('SELECT * FROM observations WHERE project_id = ? ORDER BY sort_order', [cs.project_id]).map(serializeObservation);
-  return {
-    id: cs.id,
-    project_id: cs.project_id,
-    project_code: p.code,
-    anonymous_code: p.anonymous_code,
-    project_title: p.title,
-    session_number: cs.session_number,
-    required_quorum: cs.required_quorum,
-    resolution_number: cs.resolution_number,
-    resolution_issued_at: cs.resolution_issued_at,
-    resolution_hash: cs.resolution_hash,
-    observations,
-    votes: votes.map(v => ({
-      id: v.id, name: v.member_name, role: v.member_role, vote: v.vote, signatureHash: v.signature_hash, votedAt: v.voted_at,
-      is_current_user: v.user_id === s.userId,
-    })),
-  };
-}
-
-router.get('/committee/sessions', (req, res) => {
-  const s = req.session;
-  if (!['committee_member', 'research_coordinator'].includes(s.role)) throw errors.forbidden();
-  const rows = s.role === 'committee_member'
-    ? all('SELECT cs.* FROM committee_sessions cs JOIN committee_votes v ON v.session_id = cs.id WHERE v.user_id = ? ORDER BY cs.created_at DESC', [s.userId])
-    : all('SELECT * FROM committee_sessions ORDER BY created_at DESC');
-  res.json(rows.map(cs => serializeSession(cs, s)));
-});
-
-router.post('/committee/sessions/:id/vote', requirePermission('vote_committee'), (req, res) => {
-  const s = req.session;
-  const cs = get('SELECT * FROM committee_sessions WHERE id = ?', [req.params.id]);
-  if (!cs) throw errors.notFound('Sesión no encontrada.');
-  if (cs.resolution_number) throw errors.conflict('La resolución ya fue emitida; los votos son inmutables.');
-  const v = get('SELECT * FROM committee_votes WHERE session_id = ? AND user_id = ?', [cs.id, s.userId]);
-  if (!v) throw errors.forbidden('Usted no integra el tribunal de esta sesión.');
-  if (v.vote) throw errors.conflict('Su voto ya fue registrado y firmado.');
-  const vote = req.body?.vote;
-  if (!['favor', 'contra', 'abstencion'].includes(vote)) throw errors.invalid('Voto inválido.');
-  const at = nowIso();
-  const sig = sha256(`${cs.id}|${s.userId}|${vote}|${at}`);
-  run('UPDATE committee_votes SET vote = ?, signature_hash = ?, voted_at = ? WHERE id = ?', [vote, sig, at, v.id]);
-  audit(s, 'COMMITTEE_VOTE_CAST', 'committee_session', cs.id, { vote, signature: sig });
-  res.json(serializeSession(get('SELECT * FROM committee_sessions WHERE id = ?', [cs.id]), s));
-});
-
-router.post('/committee/sessions/:id/resolution', (req, res) => {
-  const s = req.session;
-  const cs = get('SELECT * FROM committee_sessions WHERE id = ?', [req.params.id]);
-  if (!cs) throw errors.notFound('Sesión no encontrada.');
-  const member = get('SELECT 1 AS x FROM committee_votes WHERE session_id = ? AND user_id = ?', [cs.id, s.userId]);
-  if (s.role !== 'research_coordinator' && !(s.role === 'committee_member' && member)) throw errors.forbidden();
-  if (cs.resolution_number) throw errors.conflict('La resolución ya fue emitida.');
-  const votes = all('SELECT * FROM committee_votes WHERE session_id = ?', [cs.id]);
-  const cast = votes.filter(v => v.vote);
-  if (cast.length < cs.required_quorum) throw errors.invalid(`Control de Quórum Incompleto: ${cast.length}/${cs.required_quorum} votos registrados.`);
-  const favor = cast.filter(v => v.vote === 'favor').length;
-  const year = new Date().getFullYear();
-  const number = `Resolución Colegiada Nº ${String(get('SELECT COUNT(*) AS n FROM committee_sessions WHERE resolution_number IS NOT NULL').n + 15).padStart(3, '0')}-${year}-CIE`;
-  const hash = sha256(`${cs.id}|${number}|${cast.map(v => v.signature_hash).join('|')}`);
-  transaction(() => {
-    run('UPDATE committee_sessions SET resolution_number = ?, resolution_issued_at = ?, resolution_hash = ? WHERE id = ?', [number, nowIso(), hash, cs.id]);
-    audit(s, 'COLLEGIATE_RESOLUTION_ISSUED', 'committee_session', cs.id, { resolution: number, favor, total: cast.length, hash });
-  });
-  res.json(serializeSession(get('SELECT * FROM committee_sessions WHERE id = ?', [cs.id]), s));
 });
 
 // ===========================================================================

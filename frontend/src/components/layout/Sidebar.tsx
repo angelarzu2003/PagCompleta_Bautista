@@ -9,7 +9,9 @@ import {
   BookOpen,
   Settings,
   ShieldCheck,
-  Award
+  Award,
+  Radio,
+  Activity
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { SystemRoleCode } from '../../types/domain';
@@ -36,6 +38,12 @@ export const Sidebar: React.FC<{ onCloseMobile?: () => void }> = ({ onCloseMobil
       icon: LayoutDashboard,
     },
     {
+      name: 'Avance de Proyectos',
+      href: '#/avance',
+      icon: Activity,
+      // Todos los roles: cada uno ve en vivo los proyectos que tiene asignados
+    },
+    {
       name: 'Nueva Propuesta',
       href: '#/proyectos/nuevo',
       icon: FilePlus,
@@ -45,7 +53,13 @@ export const Sidebar: React.FC<{ onCloseMobile?: () => void }> = ({ onCloseMobil
       name: 'Expediente Maestro',
       href: `#/proyectos/${projectRef}`,
       icon: FolderKanban,
-      allowedRoles: ['researcher', 'student_researcher', 'research_coordinator', 'committee_member', 'department_coordinator'],
+      allowedRoles: ['researcher', 'research_coordinator', 'committee_member', 'department_coordinator'],
+    },
+    {
+      name: 'Flujo en Vivo',
+      href: '#/flujo',
+      icon: Radio,
+      // Todos los roles: cada uno ve solo las investigaciones que tiene permitido ver
     },
     {
       name: 'Bandeja de Revisión',
@@ -57,25 +71,19 @@ export const Sidebar: React.FC<{ onCloseMobile?: () => void }> = ({ onCloseMobil
       name: 'Gestor Documental',
       href: `#/proyectos/${projectRef}/documentos`,
       icon: Files,
-      allowedRoles: ['researcher', 'student_researcher', 'research_coordinator', 'department_coordinator'],
+      allowedRoles: ['researcher', 'research_coordinator', 'department_coordinator'],
     },
     {
-      name: 'Productos Científicos (V05)',
+      name: 'Productos Científicos',
       href: '#/productos',
       icon: Award,
-      allowedRoles: ['researcher', 'research_coordinator', 'university_authority'],
+      allowedRoles: ['researcher', 'research_coordinator'], // Tabla 8.3: la Autoridad solo ve reportes agregados
     },
     {
-      name: 'Subsanación Redline (V07)',
+      name: 'Subsanación de Observaciones',
       href: '#/subsanacion',
       icon: FileSearch,
       allowedRoles: ['researcher', 'research_coordinator'],
-    },
-    {
-      name: 'Dictamen Colegiado (V08)',
-      href: '#/dictamen-colegiado',
-      icon: ShieldCheck,
-      allowedRoles: ['committee_member', 'research_coordinator'],
     },
     {
       name: 'Reportes e Indicadores',
@@ -94,17 +102,6 @@ export const Sidebar: React.FC<{ onCloseMobile?: () => void }> = ({ onCloseMobil
       href: '#/administracion',
       icon: Settings,
       allowedRoles: ['administrator'], // Solo Administrador
-    },
-    {
-      name: 'Portal Público QR / CVD',
-      href: '#/verificar',
-      icon: ShieldCheck,
-      badge: 'Público',
-    },
-    {
-      name: 'Resolución Rectoral',
-      href: '#/resolucion?cvd=URP-9482-TX-2024',
-      icon: Award,
     },
   ];
 

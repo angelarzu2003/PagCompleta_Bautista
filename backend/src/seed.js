@@ -15,7 +15,7 @@ import { buildPdf } from './pdf.js';
 
 const USERS = [
   ['u-pi-001', 'roberto.mendoza@urpmp.edu.pe', 'Dr. Roberto Mendoza Vargas', 'dept-ingenieria', ['researcher'], 'Docente Investigador Principal - RENACYT Nivel III', '41890342', '2026-01-10T08:00:00Z'],
-  ['u-student-002', 'carlos.alva@urpmp.edu.pe', 'Br. Carlos Alva Paredes', 'dept-ingenieria', ['student_researcher'], 'Tesista de Ingeniería Electrónica', '72451891', '2026-01-12T09:30:00Z'],
+  ['u-student-002', 'carlos.alva@urpmp.edu.pe', 'Mg. Carlos Alva Paredes', 'dept-ingenieria', ['researcher'], 'Docente Coinvestigador - Ingeniería Electrónica', '72451891', '2026-01-12T09:30:00Z'],
   ['u-coord-003', 'elena.morales@urpmp.edu.pe', 'Dra. Elena Morales', 'dept-investigacion', ['research_coordinator'], 'Coordinadora General de Investigación', '40122554', '2026-01-05T10:15:00Z'],
   ['u-committee-004', 'carmen.valdivia@urpmp.edu.pe', 'Dra. Carmen Valdivia Prado', 'dept-etica', ['committee_member'], 'Presidenta del Comité Institucional de Ética (CIE)', '29811112', '2026-01-08T11:00:00Z'],
   ['u-deptcoord-005', 'marcos.salinas@urpmp.edu.pe', 'Ing. Marcos Salinas', 'dept-ingenieria', ['department_coordinator'], 'Coordinador de Investigación - Facultad de Ingeniería', '43560729', '2026-01-09T14:20:00Z'],
@@ -26,7 +26,7 @@ const USERS = [
   ['u-pi-010', 'ana.torres@urpmp.edu.pe', 'Dra. Ana Torres Villanueva', 'dept-humanidades', ['researcher'], 'Docente Investigadora - Lingüística Andina', '41237765', '2026-01-16T11:25:00Z'],
   ['u-committee-011', 'fernando.cardenas@urpmp.edu.pe', 'Dr. Fernando Cárdenas Rojas', 'dept-etica', ['committee_member'], 'Vocal de Metodología y Bioética del CIE', '25660341', '2026-01-08T12:10:00Z'],
   ['u-committee-012', 'teresa.palomino@urpmp.edu.pe', 'Mg. Teresa Palomino Hurtado', 'dept-etica', ['committee_member'], 'Secretaria Técnica del CIE', '42318870', '2026-01-08T12:30:00Z'],
-  ['u-student-013', 'diana.quispe@urpmp.edu.pe', 'Br. Diana Quispe Mamani', 'dept-salud', ['student_researcher'], 'Tesista de Enfermería', '74120455', null],
+  ['u-student-013', 'diana.quispe@urpmp.edu.pe', 'Mg. Diana Quispe Mamani', 'dept-salud', ['researcher'], 'Docente Coinvestigadora - Enfermería', '74120455', null],
 ];
 
 const CATALOGS = {
@@ -76,7 +76,6 @@ const budget = (total, names) => {
     name: names[i],
     percentage: p,
     amount_pen: Math.round(total * p) / 100,
-    amount_usd: Math.round((total * p) / 100 / 3.75),
   }));
 };
 const STD_PHASES = ['Anticipo Fase I: Adquisiciones y Preparación', 'Hito Intermedio Fase II: Trabajo de Campo', 'Hito Final Fase III: Análisis y Publicación'];
@@ -86,9 +85,9 @@ const PROJECTS = [
     id: 'proj-2023-019', code: 'PID-2023-CRH-019', anonymous_code: '#PROP-2025-084-ANON',
     title: 'Despliegue de Red Telemétrica de Sensores IoT de Bajo Costo para Monitoreo Bioclimático en Cuencas Altoandinas',
     pi: 'u-pi-001', dept: 'dept-ingenieria', area: 'area-ambiente', line: 'line-cuencas', type: 'type-fondos-internos',
-    status: 'In progress', confidential: false, start: '2024-03-01', end: '2026-11-30', funding: 157500,
+    status: 'In progress', confidential: false, start: '2024-03-01', end: '2026-11-30', funding: 787500,
     row_version: 4, resolution: 'R.R. Nº 1042-2024-R-URPMP', cvd: 'URP-9482-TX-2024', created: '2024-01-15T10:00:00Z',
-    budget: budget(157500, ['Anticipo Fase I: Adquisición de Sensores y Calibración', 'Hito Intermedio Fase II: Despliegue en Campo y Telemetría', 'Hito Final Fase III: Validación de Datos y Publicación']),
+    budget: budget(787500, ['Anticipo Fase I: Adquisición de Sensores y Calibración', 'Hito Intermedio Fase II: Despliegue en Campo y Telemetría', 'Hito Final Fase III: Validación de Datos y Publicación']),
     version: {
       no: 2,
       summary: 'El proyecto propone diseñar, construir e instalar nodos sensores IoT de bajo costo energéticamente autónomos para medir variables microclimáticas críticas en cuencas de cabecera. Se desplegarán 12 estaciones LoRaWAN en un gradiente altitudinal de 3200 a 4400 msnm, cuyos datos se validarán frente a estaciones meteorológicas de referencia del SENAMHI.',
@@ -103,7 +102,7 @@ const PROJECTS = [
       funding_source: 'Fondos Concursables Extraordinarios de Canon 2024 - URPMP',
       created: '2024-02-15T12:00:00Z',
     },
-    members: [['u-student-002', 'student_researcher', '2024-03-01T09:00:00Z']],
+    members: [['u-student-002', 'co_investigator', '2024-03-01T09:00:00Z']],
     history: [
       [null, 'Draft', 'Registro inicial de la propuesta.', '2024-01-10T09:00:00Z', 'u-pi-001'],
       ['Draft', 'Submitted', 'Envío formal a la Convocatoria de Fondos Concursables 2024.', '2024-01-15T10:00:00Z', 'u-pi-001'],
@@ -118,8 +117,8 @@ const PROJECTS = [
     id: 'proj-2024-042', code: 'PID-2024-BTH-042', anonymous_code: '#PROP-2026-112-ANON',
     title: 'Bioprospección de Microalgas Nativas para Tratamiento de Efluentes Mineros en Lagunas Altoandinas',
     pi: 'u-pi-001', dept: 'dept-ingenieria', area: 'area-biotec', line: 'line-calidad-agua', type: 'type-fondos-externos',
-    status: 'Submitted', confidential: false, start: '2026-06-01', end: '2027-12-31', funding: 98000, row_version: 1, created: '2026-09-28T15:20:00Z',
-    budget: budget(98000, STD_PHASES),
+    status: 'Submitted', confidential: false, start: '2026-06-01', end: '2027-12-31', funding: 490000, row_version: 1, created: '2026-09-28T15:20:00Z',
+    budget: budget(490000, STD_PHASES),
     version: {
       no: 1,
       summary: 'Se aislarán y caracterizarán cepas de microalgas nativas de lagunas altoandinas con capacidad de biorremediación de metales pesados (Cu, Zn, Pb, As) presentes en efluentes mineros. Se evaluará su eficiencia en fotobiorreactores piloto a escala de laboratorio y campo.',
@@ -144,8 +143,8 @@ const PROJECTS = [
     id: 'proj-2024-009-conf', code: 'PID-2024-PAT-009', anonymous_code: '#PROP-2026-009-CONF',
     title: 'Dispositivo Portátil de Detección Rápida de Patógenos Hídricos mediante Espectrometría Óptica (Confidencial)',
     pi: 'u-pi-001', dept: 'dept-ingenieria', area: 'area-iot', line: 'line-telemetria', type: 'type-institucional',
-    status: 'Under review', confidential: true, start: '2026-08-01', end: '2027-08-01', funding: 135000, row_version: 2, created: '2026-07-02T09:10:00Z',
-    budget: budget(135000, STD_PHASES),
+    status: 'Under review', confidential: true, start: '2026-08-01', end: '2027-08-01', funding: 675000, row_version: 2, created: '2026-07-02T09:10:00Z',
+    budget: budget(675000, STD_PHASES),
     version: {
       no: 1,
       summary: 'Desarrollo de un prototipo portátil que identifica coliformes y E. coli en agua de consumo en menos de 30 minutos mediante espectrometría de fluorescencia de bajo costo. El proyecto es confidencial por su potencial de patentamiento.',
@@ -160,7 +159,7 @@ const PROJECTS = [
       funding_source: 'Fondo de Innovación Institucional Estratégica 2026',
       created: '2026-07-02T09:10:00Z',
     },
-    members: [['u-student-002', 'student_researcher', '2026-08-01T09:00:00Z']],
+    members: [['u-student-002', 'co_investigator', '2026-08-01T09:00:00Z']],
     history: [
       [null, 'Draft', 'Registro inicial de la propuesta.', '2026-06-25T10:00:00Z', 'u-pi-001'],
       ['Draft', 'Submitted', 'Envío formal con cláusula de confidencialidad.', '2026-07-02T09:10:00Z', 'u-pi-001'],
@@ -171,9 +170,9 @@ const PROJECTS = [
     id: 'proj-2024-031', code: 'PID-2024-SAL-031', anonymous_code: '#PROP-2024-031-ANON',
     title: 'Prevalencia de Anemia Ferropénica y Factores Asociados en Niños Menores de 5 Años de Comunidades Altoandinas',
     pi: 'u-pi-008', dept: 'dept-salud', area: 'area-salud', line: 'line-nutricion', type: 'type-fondos-internos',
-    status: 'In progress', confidential: false, start: '2025-02-01', end: '2027-01-31', funding: 86400, row_version: 3,
+    status: 'In progress', confidential: false, start: '2025-02-01', end: '2027-01-31', funding: 432000, row_version: 3,
     resolution: 'R.R. Nº 0217-2025-R-URPMP', cvd: 'URP-3317-SL-2025', created: '2024-11-05T08:30:00Z',
-    budget: budget(86400, STD_PHASES),
+    budget: budget(432000, STD_PHASES),
     version: {
       no: 1,
       summary: 'Estudio transversal analítico en 420 niños de 6 a 59 meses de 12 comunidades campesinas, con dosaje de hemoglobina ajustado por altitud, encuesta de consumo alimentario y evaluación de factores socioeconómicos asociados.',
@@ -188,7 +187,7 @@ const PROJECTS = [
       funding_source: 'Fondos Concursables Internos 2025 - URPMP',
       created: '2024-11-05T08:30:00Z',
     },
-    members: [['u-student-013', 'student_researcher', '2025-02-01T09:00:00Z']],
+    members: [['u-student-013', 'co_investigator', '2025-02-01T09:00:00Z']],
     history: [
       [null, 'Draft', 'Registro inicial de la propuesta.', '2024-10-28T10:00:00Z', 'u-pi-008'],
       ['Draft', 'Submitted', 'Envío formal a la convocatoria interna 2025.', '2024-11-05T08:30:00Z', 'u-pi-008'],
@@ -201,9 +200,9 @@ const PROJECTS = [
     id: 'proj-2025-007', code: 'PID-2025-ECO-007', anonymous_code: '#PROP-2025-007-ANON',
     title: 'Modelo de Economía Circular para MYPEs Agroexportadoras de Quinua y Kiwicha en la Región Sur',
     pi: 'u-pi-009', dept: 'dept-empresas', area: 'area-economia', line: 'line-mypes', type: 'type-fondos-externos',
-    status: 'Approved', confidential: false, start: '2026-12-01', end: '2028-05-31', funding: 112000, row_version: 3,
+    status: 'Approved', confidential: false, start: '2026-12-01', end: '2028-05-31', funding: 560000, row_version: 3,
     resolution: 'R.R. Nº 1388-2026-R-URPMP', cvd: 'URP-7731-EC-2026', created: '2026-05-19T17:45:00Z',
-    budget: budget(112000, STD_PHASES),
+    budget: budget(560000, STD_PHASES),
     version: {
       no: 2,
       summary: 'Se diseñará y validará un modelo de economía circular para 30 MYPEs agroexportadoras que aproveche los subproductos de la quinua (saponina, tallos, cáscara) y reduzca la huella hídrica de la cadena productiva.',
@@ -232,8 +231,8 @@ const PROJECTS = [
     id: 'proj-2025-015', code: 'PID-2025-EDU-015', anonymous_code: '#PROP-2026-131-ANON',
     title: 'Revitalización de la Lengua Quechua mediante Recursos Educativos Digitales en Escuelas Rurales de Educación Básica',
     pi: 'u-pi-010', dept: 'dept-humanidades', area: 'area-educacion', line: 'line-quechua', type: 'type-fondos-internos',
-    status: 'Under review', confidential: false, start: '2027-03-01', end: '2028-02-28', funding: 64500, row_version: 2, created: '2026-10-02T11:15:00Z',
-    budget: budget(64500, STD_PHASES),
+    status: 'Under review', confidential: false, start: '2027-03-01', end: '2028-02-28', funding: 322500, row_version: 2, created: '2026-10-02T11:15:00Z',
+    budget: budget(322500, STD_PHASES),
     version: {
       no: 1,
       summary: 'Desarrollo y evaluación de una aplicación móvil offline con 40 unidades didácticas en quechua chanka para estudiantes de 3.º a 6.º grado de primaria en 8 escuelas rurales bilingües.',
@@ -259,9 +258,9 @@ const PROJECTS = [
     id: 'proj-2022-004', code: 'PID-2022-SAL-004', anonymous_code: '#PROP-2022-004-ANON',
     title: 'Vigilancia Epidemiológica Comunitaria de Infecciones Respiratorias Agudas en Zonas de Heladas',
     pi: 'u-pi-008', dept: 'dept-salud', area: 'area-salud', line: 'line-nutricion', type: 'type-fondos-internos',
-    status: 'Closed', confidential: false, start: '2022-04-01', end: '2024-03-31', funding: 54000, row_version: 6,
+    status: 'Closed', confidential: false, start: '2022-04-01', end: '2024-03-31', funding: 270000, row_version: 6,
     resolution: 'R.R. Nº 0388-2022-R-URPMP', cvd: 'URP-1204-SL-2022', created: '2022-01-20T09:00:00Z',
-    budget: budget(54000, STD_PHASES),
+    budget: budget(270000, STD_PHASES),
     version: {
       no: 1,
       summary: 'Implementación de un sistema de vigilancia comunitaria de infecciones respiratorias agudas con agentes comunitarios de salud capacitados en 6 distritos afectados por heladas.',
@@ -290,8 +289,8 @@ const PROJECTS = [
     id: 'proj-2025-022', code: 'PID-2025-AMB-022', anonymous_code: '#PROP-2026-140-ANON',
     title: 'Inventario de Glaciares Tropicales y Proyección de Disponibilidad Hídrica al 2050 mediante Teledetección',
     pi: 'u-pi-001', dept: 'dept-ingenieria', area: 'area-ambiente', line: 'line-cuencas', type: 'type-fondos-externos',
-    status: 'Changes requested', confidential: false, start: '2027-01-15', end: '2028-12-15', funding: 143000, row_version: 3, created: '2026-08-30T10:00:00Z',
-    budget: budget(143000, STD_PHASES),
+    status: 'Changes requested', confidential: false, start: '2027-01-15', end: '2028-12-15', funding: 715000, row_version: 3, created: '2026-08-30T10:00:00Z',
+    budget: budget(715000, STD_PHASES),
     version: {
       no: 1,
       summary: 'Se actualizará el inventario de glaciares de la Cordillera del Huaytapallana con imágenes Sentinel-2 y Landsat 8/9 y se proyectará la disponibilidad hídrica al 2050 con modelos hidrológicos semidistribuidos.',
@@ -318,8 +317,8 @@ const PROJECTS = [
     id: 'proj-2025-028', code: 'PID-2025-ECO-028', anonymous_code: '#PROP-2026-152-ANON',
     title: 'Trazabilidad Blockchain para la Cadena de Valor del Café de Especialidad en la Selva Central',
     pi: 'u-pi-009', dept: 'dept-empresas', area: 'area-economia', line: 'line-mypes', type: 'type-fondos-internos',
-    status: 'Draft', confidential: false, start: '2027-04-01', end: '2028-03-31', funding: 72000, row_version: 1, created: '2026-11-08T19:05:00Z',
-    budget: budget(72000, STD_PHASES),
+    status: 'Draft', confidential: false, start: '2027-04-01', end: '2028-03-31', funding: 360000, row_version: 1, created: '2026-11-08T19:05:00Z',
+    budget: budget(360000, STD_PHASES),
     version: {
       no: 1,
       summary: 'Borrador: prototipo de trazabilidad de lotes de café de especialidad desde la finca hasta el exportador.',
@@ -341,8 +340,8 @@ const PROJECTS = [
     id: 'proj-2023-011', code: 'PID-2023-EDU-011', anonymous_code: '#PROP-2023-011-ANON',
     title: 'Gamificación del Aprendizaje de Matemáticas en Educación Secundaria Rural sin Conectividad',
     pi: 'u-pi-010', dept: 'dept-humanidades', area: 'area-educacion', line: 'line-quechua', type: 'type-fondos-internos',
-    status: 'Rejected', confidential: false, start: '2024-03-01', end: '2025-02-28', funding: 48000, row_version: 3, created: '2023-10-12T10:00:00Z',
-    budget: budget(48000, STD_PHASES),
+    status: 'Rejected', confidential: false, start: '2024-03-01', end: '2025-02-28', funding: 240000, row_version: 3, created: '2023-10-12T10:00:00Z',
+    budget: budget(240000, STD_PHASES),
     version: {
       no: 1,
       summary: 'Propuesta de juegos educativos offline para matemáticas en secundaria rural.',
@@ -450,7 +449,7 @@ const REGULATIONS = [
   {
     id: 'reg-002', title: 'Directiva de Fondos Concursables para Proyectos de Canon y Regalías Mineras', version: 'v1.1-2025', status: 'active', effective: '2025-03-15',
     sections: [
-      ['Artículo 5 (Montos máximos)', '3', 'presupuesto', 'El monto máximo financiable por proyecto es de S/ 160,000.00 para proyectos de investigación aplicada y de S/ 90,000.00 para proyectos de investigación básica, con una duración máxima de 36 meses.'],
+      ['Artículo 5 (Montos máximos)', '3', 'presupuesto', 'El monto máximo financiable por proyecto es de $800,000.00 MXN para proyectos de investigación aplicada y de $450,000.00 MXN para proyectos de investigación básica, con una duración máxima de 36 meses.'],
       ['Artículo 8 (Objetivos y metas)', '5', 'propuesta', 'Los objetivos específicos deben redactarse con verbos en infinitivo e incluir indicadores cuantitativos de logro verificables. Se exige un mínimo de tres objetivos específicos por proyecto.'],
       ['Artículo 11 (Desembolsos por fases)', '7', 'presupuesto', 'Los desembolsos se realizan en tres fases: 40% como anticipo a la firma del convenio, 40% contra la aprobación del informe técnico intermedio y 20% contra la aprobación del informe final. La suma de las fases debe ser exactamente igual al monto adjudicado.'],
       ['Artículo 14 (Gastos elegibles)', '9', 'presupuesto', 'Son elegibles los gastos en equipos, materiales e insumos, servicios de terceros, viajes de campo, publicación en acceso abierto y subvenciones a tesistas. No son elegibles los gastos de personal administrativo permanente ni la adquisición de vehículos.'],

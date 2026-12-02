@@ -3,7 +3,15 @@
  * (Tabla 8.3 de A3), sanitización, validación de archivos y bitácora con cadena hash.
  */
 import crypto from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import { all, get, run, toJson } from './db.js';
+
+/**
+ * Bus en memoria para el flujo en vivo: cada evento de la bitácora se publica aquí
+ * (después de que termina la operación) y routes/live.js lo reenvía por SSE.
+ */
+export const liveBus = new EventEmitter();
+liveBus.setMaxListeners(0);
 
 export class ApiError extends Error {
   constructor(status, code, message, fields = []) {
@@ -34,7 +42,6 @@ export const randomToken = (bytes = 32) => crypto.randomBytes(bytes).toString('h
 // ---------------------------------------------------------------------------
 export const ROLE_PERMISSIONS = {
   researcher: ['create_project', 'submit_project', 'submit_deliverable', 'register_product', 'upload_document'],
-  student_researcher: ['submit_deliverable', 'upload_document', 'register_product'],
   research_coordinator: [
     'assign_reviewers',
     'validate_product',
@@ -45,7 +52,7 @@ export const ROLE_PERMISSIONS = {
     'upload_document',
     'view_reports',
   ],
-  committee_member: ['evaluate_project', 'vote_committee'],
+  committee_member: ['evaluate_project'],
   department_coordinator: ['view_dept_reports', 'view_reports'],
   university_authority: ['view_aggregate_dashboards', 'view_reports'],
   administrator: ['view_audit_log', 'edit_parameters', 'manage_users', 'manage_catalogs'],
@@ -57,7 +64,6 @@ export const hasPermission = (role, action) => ROLE_PERMISSIONS[role]?.includes(
 
 export const ROLE_LABELS = {
   researcher: 'Investigador Principal',
-  student_researcher: 'Estudiante Investigador',
   research_coordinator: 'Coordinación de Investigación',
   committee_member: 'Comité Evaluador',
   department_coordinator: 'Coordinación de Departamento',
@@ -177,6 +183,8 @@ export function audit(actor, action, entityType, entityId, metadata = {}, at = n
      VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
     [event.id, event.actor_id, event.actor_name, event.actor_role, event.at, event.action, event.entity_type, event.entity_id, event.metadata, event.prev_hash, event.event_hash]
   );
+  // Se publica al terminar la operación; si la transacción se revirtió, el evento ya no existe y se descarta.
+  setImmediate(() => liveBus.emit('audit', event));
   return event;
 }
 

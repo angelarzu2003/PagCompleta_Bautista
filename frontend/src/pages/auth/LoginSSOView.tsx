@@ -6,7 +6,6 @@ import { api, LoginAccount } from '../../api/client';
 
 const ROLE_LABELS: Record<string, string> = {
   researcher: 'Investigador Principal',
-  student_researcher: 'Estudiante Investigador',
   research_coordinator: 'Coordinación de Investigación',
   committee_member: 'Comité Evaluador',
   department_coordinator: 'Coordinación de Departamento',
